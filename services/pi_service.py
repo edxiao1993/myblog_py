@@ -353,6 +353,7 @@ class PiService:
         stderr_stats = {'bytes': 0}
         tool_started = {}
         appended = set()
+        visible_entry_ids = {item.get('entryId') for item in self.history(folder) if item.get('entryId')}
         def log(event, level=logging.INFO, **fields):
             agent_event(event, level, **{**context, **fields})
         log('run.started', attachment_count=len(attachments or []))
@@ -512,6 +513,22 @@ class PiService:
                 last_event = time.monotonic()
                 event_count += 1
                 kind = event.get('type')
+                if kind == 'entry_appended':
+                    entry = event.get('entry') or {}
+                    if entry.get('type') != 'custom_message' or entry.get('display') is not True:
+                        continue
+                    entry_id = entry.get('id')
+                    if entry_id and entry_id in visible_entry_ids:
+                        continue
+                    if entry_id:
+                        visible_entry_ids.add(entry_id)
+                    # Normalize visible extension entries to the existing web
+                    # transcript/stream contract; native session.jsonl is untouched.
+                    event = {'type': 'message_end', 'message': {
+                        'role': 'custom', 'customType': entry.get('customType', ''),
+                        'content': entry.get('content', ''), 'entryId': entry_id,
+                    }}
+                    kind = 'message_end'
                 if kind == 'response':
                     appended.discard(event.get('id'))
                     if event.get('success') is False:

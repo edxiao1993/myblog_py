@@ -115,6 +115,21 @@ function setup(fetch) {
   return {ui: context.window.testUI, get, window: context.window, document:context.document, history:context.history};
 }
 
+test('visible custom review messages render in their own sanitized chat bubble', () => {
+  const {ui, get} = setup();
+  const review = 'CodeViewer: **finding** <img src=x onerror=alert(1)>';
+  ui.event({type:'message_end', message:{role:'custom', customType:'codeviewer', content:[{type:'text', text:review}]}});
+  const rows = get('pi-messages').children;
+  assert.equal(rows.length, 1);
+  const body = rows[0].querySelector('.pi-msg-body');
+  assert.equal(body.dataset.text, review);
+  ui.event({type:'message_start', message:{role:'assistant'}});
+  ui.event({type:'message_update', assistantMessageEvent:{type:'text_delta', delta:'Fixed the finding.'}});
+  assert.equal(rows.length, 2);
+  assert.equal(body.dataset.text, review);
+  assert.equal(rows[1].querySelector('.pi-msg-body').dataset.text, 'Fixed the finding.');
+});
+
 test('thinking streams, finalizes, restores, and stays collapsed across updates', () => {
   const {ui, get} = setup();
   ui.event({type: 'message_start', message: {role: 'assistant'}});

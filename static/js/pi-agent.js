@@ -764,6 +764,10 @@
   }
 
   function event(record) {
+    if (record.type === 'message_end' && record.message?.role === 'custom') {
+      const text = content(record.message);
+      if (text) bubble('Assistant', text);
+    }
     if (record.type === 'message_start' && record.message?.role === 'assistant') { assistant = null; thoughts.clear(); }
     if (record.type === 'message_update' && record.assistantMessageEvent?.type === 'text_delta') {
       setActivity('');

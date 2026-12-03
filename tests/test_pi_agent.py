@@ -84,6 +84,14 @@ for line in sys.stdin:
     if cmd.get('message', '').startswith('generate-output'):
         emit({'type': 'message_end', 'message': {'role': 'toolResult', 'toolCallId': 't', 'toolName': 'write', 'content': 'done'}})
     emit({'type': 'message_end', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': 'hello'}]}})
+    if cmd.get('message') == 'test-custom-review':
+        review = {'type':'custom_message', 'id':'review-entry', 'customType':'codeviewer', 'display':True,
+                  'content':[{'type':'text', 'text':'CodeViewer: **review** <img src=x onerror=alert(1)>'}],
+                  'details':{'private':'do-not-publish-details'}}
+        emit({'type':'entry_appended', 'entry':{**review, 'id':'hidden-entry', 'display':False, 'content':'hidden-review-secret'}})
+        emit({'type':'entry_appended', 'entry':{**review, 'id':'state-entry', 'type':'custom', 'content':'internal-state-secret'}})
+        emit({'type':'entry_appended', 'entry':review})
+        emit({'type':'entry_appended', 'entry':review})
     emit({'type': 'agent_end'})
     emit({'type': 'agent_settled'})
 ''')
@@ -116,6 +124,29 @@ for line in sys.stdin:
         response = self.client.post('/api/pi/sessions', json={}, headers=self.headers)
         self.assertEqual(response.status_code, 201)
         return response.json['id']
+
+    def test_visible_review_entries_stream_and_persist_without_hidden_state_or_duplicates(self):
+        sid = self.create()
+        agent = PiService(self.app.config)
+        folder = agent.folder(User(1), sid)
+        native = folder / 'session.jsonl'
+        native.write_text('native-session-preserved')
+        for _ in range(2):
+            response = self.client.post(f'/api/pi/sessions/{sid}/messages',
+                json={'message': 'test-custom-review'}, headers=self.headers)
+            events = [json.loads(frame[6:]) for frame in response.data.decode().strip().split('\n\n')]
+            self.assertNotIn('hidden-review-secret', response.data.decode())
+            self.assertNotIn('internal-state-secret', response.data.decode())
+            self.assertNotIn('do-not-publish-details', response.data.decode())
+            self.assertEqual(sum(event['type'] == 'message_end' and event['message'].get('role') == 'custom'
+                                 for event in events), 1 if _ == 0 else 0)
+        history = self.client.get(f'/api/pi/sessions/{sid}').json
+        reviews = [message for message in history if message['role'] == 'custom']
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]['customType'], 'codeviewer')
+        self.assertEqual(reviews[0]['entryId'], 'review-entry')
+        self.assertNotIn('details', reviews[0])
+        self.assertEqual(native.read_text(), 'native-session-preserved')
 
     def test_extension_notifications_do_not_get_cancelled_as_dialogs(self):
         sid = self.create()
