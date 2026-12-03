@@ -52,6 +52,15 @@ test('new-session tip appears when ready, hides immediately on send, and returns
   assert.equal(tip.hidden, false);
 });
 
+test('custom review transcript messages use the normal sanitized Markdown renderer', () => {
+  const {ui, messages} = setup();
+  ui.render({role:'custom', customType:'codeviewer', content:[{type:'text', text:'CodeViewer: **finding** <script>bad()</script>'}]});
+  assert.equal(messages.children.length, 1);
+  const body = messages.children[0].children.find(child => child.className === 'coding-markdown');
+  assert.match(body.innerHTML, /^sanitized:/);
+  assert.match(body.innerHTML, /<strong>finding<\/strong>/);
+});
+
 test('input label shows agent activity and resets after completion or failure', () => {
   const {ui, get} = setup();
   ui.activityEvent({type:'message_update', assistantMessageEvent:{type:'thinking_start',contentIndex:0}});
