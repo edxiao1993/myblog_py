@@ -308,6 +308,17 @@ class LanguageTests(unittest.TestCase):
                     self.assertLess(body.index(date_markup), body.index('data-bs-target="#deleteModaltest"'))
                     self.assertIn('Posted on' if language == 'en' else '发布于', body)
 
+    def test_moment_add_button_is_icon_only_with_translated_accessible_label(self):
+        import re
+        for language, label in [('en', 'Add Secret Moment'), ('zh-CN', '添加私密动态')]:
+            self.client.set_cookie('language', language)
+            body = self.client.get('/preview/moments').get_data(as_text=True)
+            button = re.search(r'<button\b[^>]*data-bs-target="#addMomentModal"[^>]*>(.*?)</button>', body, re.S)
+            self.assertIsNotNone(button)
+            self.assertIn('aria-label="' + label + '"', button.group(0))
+            self.assertIn('title="' + label + '"', button.group(0))
+            self.assertEqual(button.group(1).strip(), '<span aria-hidden="true">+</span>')
+
     def test_moment_markdown_help_is_translated(self):
         for language, help_text in [('en', 'Markdown is supported.'), ('zh-CN', '支持 Markdown 格式。')]:
             self.client.set_cookie('language', language)
