@@ -19,7 +19,7 @@ class LanguageTests(unittest.TestCase):
         self.user = TestUser()
         login.user_loader(lambda uid: self.user)
         init_i18n(self.app)
-        endpoints = ['main.index', 'main.create_post', 'moments.moments',
+        endpoints = ['news.index', 'main.index', 'main.create_post', 'moments.moments',
                      'ai_sessions.sessions_list', 'pi_agent.page', 'coding_agent.page', 'main.view_post', 'moments.add_moment', 'auth.login', 'auth.register', 'auth.logout']
         for endpoint in endpoints:
             self.app.add_url_rule('/test/' + endpoint, endpoint, lambda: '')

@@ -11,6 +11,7 @@ from routes import register_blueprints
 from utils.logger import setup_logging
 from utils.i18n import init_i18n, translate
 from services.pi_memory_scheduler import start_memory_scheduler
+from services.news_scheduler import start_news_scheduler
 
 # Load environment variables
 load_dotenv()
@@ -64,6 +65,8 @@ def create_app():
         PI_MEMORY_MODEL=os.environ.get('PI_MEMORY_MODEL', ''),
         PI_MEMORY_ENABLED=os.environ.get('PI_MEMORY_ENABLED', 'true').lower() in ('true', '1'),
         PI_MEMORY_HOUR=int(os.environ.get('PI_MEMORY_HOUR', '3')),
+        NEWS_ENABLED=os.environ.get('NEWS_ENABLED', 'true').lower() in ('true', '1'),
+        NEWS_DATA_DIR=os.path.join(app.root_path, 'data', 'news'),
         PI_MAX_UPLOAD_BYTES=int(os.environ.get('PI_MAX_UPLOAD_BYTES', str(200 * 1024 * 1024))),
     )
     os.makedirs(app.config['PI_WORKSPACE'], mode=0o700, exist_ok=True)
@@ -103,6 +106,7 @@ def create_app():
     @app.before_request
     def ensure_memory_scheduler():
         start_memory_scheduler(app)
+        start_news_scheduler(app)
 
     # Register blueprints
     register_blueprints(app)
@@ -116,4 +120,5 @@ if __name__ == '__main__':
     debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
     if not debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         start_memory_scheduler(app)
+        start_news_scheduler(app)
     app.run(debug=debug)
