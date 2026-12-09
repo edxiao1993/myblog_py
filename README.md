@@ -454,3 +454,18 @@ contain counts and error types, not conversation content. The optional manual
 command loads the project's `.env`, needs no database connection, and exits
 nonzero if any user fails while continuing to process other users. Do not also
 install a cron job for the same task; the application now handles the schedule.
+
+### English Practice
+
+Signed-in users can open `/learn/english` for placement and daily practice. The
+course starts at one of three levels, each with 15 objectives. The application
+database stores placement, lessons, answers, feedback, and completion dates.
+Practice days and streaks use the local date recorded when a lesson is finished.
+
+The tutor uses the existing `PI_EXECUTABLE`, `PI_PROVIDER` and `PI_MODEL`
+settings. Only the exercise context and submitted text go to the configured
+model. If Pi is unavailable, the placement uses the fixed-question score,
+lessons use authored examples, and written answers remain saved for feedback
+retry. The scheduler checks due lessons once a minute and honors each learner’s
+configured time zone and hour. An unfinished lesson stays available until
+completed.

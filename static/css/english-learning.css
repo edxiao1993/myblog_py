@@ -1,0 +1,8 @@
+.english-learning {
+    max-width: 44rem;
+    overflow-wrap: anywhere;
+}
+
+.english-answer {
+    white-space: pre-wrap;
+}

@@ -11,6 +11,7 @@ from routes import register_blueprints
 from utils.logger import setup_logging
 from utils.i18n import init_i18n, translate
 from services.pi_memory_scheduler import start_memory_scheduler
+from services.english_scheduler import start_english_scheduler
 
 # Load environment variables
 load_dotenv()
@@ -103,6 +104,7 @@ def create_app():
     @app.before_request
     def ensure_memory_scheduler():
         start_memory_scheduler(app)
+        start_english_scheduler(app)
 
     # Register blueprints
     register_blueprints(app)
@@ -116,4 +118,5 @@ if __name__ == '__main__':
     debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
     if not debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         start_memory_scheduler(app)
+        start_english_scheduler(app)
     app.run(debug=debug)
