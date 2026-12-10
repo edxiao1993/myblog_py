@@ -31,7 +31,6 @@ def add_moment():
             db.session.add(moment)
             db.session.commit()
             logger.info("Moment created (id=%s)", moment.id)
-            flash('Secret moment added successfully!', 'success')
             return redirect(url_for('moments.moments'))
         else:
             flash('Moment content is required!', 'error')
