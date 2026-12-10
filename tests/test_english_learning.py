@@ -122,6 +122,10 @@ class EnglishLearningTests(unittest.TestCase):
         prompt_id = 'public-space-cue-card'
         home = self.client.get('/learn/english').get_data(as_text=True)
         self.assertIn(path, home)
+        overview = self.client.get(path).get_data(as_text=True)
+        for part in (1, 2, 3):
+            self.assertIn(f'id="ielts-part-{part}"', overview)
+        self.assertEqual(overview.count('name="answer"'), 6)
         page = self.client.get(f'{path}?prompt={prompt_id}').get_data(as_text=True)
         self.assertIn('Describe a public place in your town that you enjoy visiting.', page)
         self.assertIn('Find my level', home)
@@ -131,7 +135,7 @@ class EnglishLearningTests(unittest.TestCase):
 
         answer = '<script>My answer</script>'
         response = self.post('ielts-speaking', prompt=prompt_id, answer=answer)
-        self.assertEqual(response.location, f'{path}?prompt={prompt_id}')
+        self.assertEqual(response.location, f'{path}?prompt={prompt_id}#ielts-{prompt_id}')
         page = self.client.get(response.location).get_data(as_text=True)
         self.assertIn('&lt;script&gt;My answer&lt;/script&gt;', page)
         self.assertIn('Feedback is unavailable. Your answer is saved.', page)
@@ -157,3 +161,35 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertIn('&lt;em&gt;I go to the park nearby.&lt;/em&gt;', page)
         self.assertEqual(learning.IeltsAttempt.query.count(), 1)
         self.assertIsNone(db.session.get(learning.Enrollment, 1))
+
+    @patch.object(learning, 'ask_ai', return_value=None)
+    def test_word_practice_uses_level_and_skips_known_words(self, ai):
+        path = '/learn/english/ielts-speaking'
+        page = self.client.get(path).get_data(as_text=True)
+        self.assertIn('Take the placement check to get words for your level.', page)
+        self.assertEqual(self.post('vocabulary/next').status_code, 404)
+
+        db.session.add(learning.Enrollment(user_id=1, level='intermediate', zone='UTC', hour=3))
+        db.session.commit()
+        self.assertEqual(self.post('vocabulary/next').location, path + '#ielts-vocabulary')
+        word = learning.VocabularyWord.query.one()
+        self.assertEqual(ai.call_args.args[1]['level'], 'intermediate')
+        self.assertIn(word.word, self.client.get(path).get_data(as_text=True))
+        ai.return_value = {'word': word.word.upper(), 'definition': word.definition,
+                           'example': word.example, 'exercise': word.exercise}
+        self.assertEqual(self.post('vocabulary/check', word_id=word.id, answer='wrong').status_code, 302)
+        self.assertFalse(word.completed)
+        self.assertEqual(self.post('vocabulary/next', word_id=word.id).status_code, 302)
+        self.assertIn(word.word, ai.call_args.args[1]['previous_words'])
+        second = learning.VocabularyWord.query.order_by(learning.VocabularyWord.position.desc()).first()
+        self.assertNotEqual(word.word, second.word)
+        self.post('vocabulary/next', word_id=word.id)
+        self.assertEqual(learning.VocabularyWord.query.count(), 2)
+
+        self.sign_in(2)
+        self.assertEqual(self.post('vocabulary/check', word_id=second.id, answer=second.word).status_code, 404)
+        self.sign_in(1)
+        self.post('vocabulary/check', word_id=second.id, answer=second.word.upper())
+        self.assertTrue(second.completed)
+        self.assertIn('Correct. You used the word in context.', self.client.get(path).get_data(as_text=True))
+        self.assertEqual(db.session.get(learning.Enrollment, 1).position, 0)

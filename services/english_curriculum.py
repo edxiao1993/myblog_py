@@ -165,3 +165,41 @@ IELTS_PROMPTS = {
         (),
     ),
 }
+
+
+# Word, definition, example, and a sentence to complete with the exact word.
+VOCABULARY = {
+    'beginner': (
+        ('borrow', 'To use something that belongs to someone else and give it back later.',
+         'May I borrow your pen?', 'Can I ___ your umbrella until tomorrow?'),
+        ('quiet', 'Making little or no noise.',
+         'The room was quiet after everyone left.', 'Please be ___ while the baby is sleeping.'),
+        ('repair', 'To fix something that is broken.',
+         'Can you repair this bicycle?', 'Dad will ___ the broken chair this weekend.'),
+        ('enough', 'As much or as many as you need.',
+         'We have enough chairs for everyone.', 'Do you have ___ money to buy the ticket?'),
+    ),
+    'intermediate': (
+        ('convenient', 'Easy to use or well suited to your plans.',
+         'The bus stop is in a convenient location.', 'Is tomorrow a ___ time for you to meet?'),
+        ('reliable', 'Able to be trusted to work well or keep a promise.',
+         'A reliable alarm clock helps me get to work on time.', 'We need a ___ car for the long journey.'),
+        ('afford', 'To have enough money for something.',
+         'We cannot afford a bigger apartment yet.', 'Can you ___ a new laptop this year?'),
+        ('consider', 'To think about something carefully before deciding.',
+         'We should consider taking the train.', 'Please ___ all your options before you decide.'),
+    ),
+    'advanced': (
+        ('nuance', 'A small but important difference in meaning, feeling, or expression.',
+         'The translation captured every nuance of her reply.',
+         'The summary missed a subtle ___ in the speaker’s argument.'),
+        ('plausible', 'Seeming reasonable or likely enough to be true.',
+         'She gave a plausible explanation for the delay.', 'That is a ___ explanation, but we still need evidence.'),
+        ('mitigate', 'To make a harmful situation less severe.',
+         'Planting trees can mitigate the effects of extreme heat.',
+         'The new drainage system will help ___ the risk of flooding.'),
+        ('discrepancy', 'A difference between two figures or statements that should agree.',
+         'An audit revealed a discrepancy in the accounts.',
+         'We found a ___ between the invoice and the amount paid.'),
+    ),
+}

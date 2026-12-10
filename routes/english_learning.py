@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, abort, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import func, select
 
 from database import db
 from services import english_learning as learning
@@ -131,8 +132,8 @@ def finish():
 def ielts_speaking():
     options = learning.IELTS_PROMPTS
     values = request.form if request.method == 'POST' else request.args
-    prompt_key = values.get('prompt', next(iter(options)))
-    if prompt_key not in options:
+    prompt_key = values.get('prompt')
+    if (prompt_key is not None or request.method == 'POST') and prompt_key not in options:
         abort(404)
     if request.method == 'POST':
         answer = request.form.get('answer', '').strip()
@@ -142,13 +143,18 @@ def ielts_speaking():
         db.session.add(attempt)
         db.session.commit()
         learning.check_ielts_answer(attempt)
-        return redirect(url_for('.ielts_speaking', prompt=prompt_key))
+        return redirect(url_for('.ielts_speaking', prompt=prompt_key, _anchor='ielts-' + prompt_key))
 
     session.setdefault('english_csrf', secrets.token_hex(32))
-    attempt = learning.IeltsAttempt.query.filter_by(user_id=current_user.id, prompt_key=prompt_key).order_by(
-        learning.IeltsAttempt.id.desc()).first()
-    return render_template('ielts_speaking.html', options=options, prompt_key=prompt_key,
-                           prompt=options[prompt_key], attempt=attempt)
+    user_id = current_user.id
+    attempt = learning.IeltsAttempt
+    latest_ids = (select(func.max(attempt.id)).where(attempt.user_id == user_id,
+                                                     attempt.prompt_key.in_(options))
+                  .group_by(attempt.prompt_key))
+    attempts = {row.prompt_key: row for row in attempt.query.filter(attempt.id.in_(latest_ids))}
+    enrollment = db.session.get(learning.Enrollment, user_id)
+    return render_template('ielts_speaking.html', options=options, attempts=attempts, prompt_key=prompt_key,
+                           word_available=enrollment is not None, word=learning.current_word(user_id))
 
 
 @bp.post('/ielts-speaking/feedback')
@@ -158,4 +164,30 @@ def ielts_feedback():
     prompt_key = attempt.prompt_key
     if attempt.feedback is None:
         learning.check_ielts_answer(attempt)
-    return redirect(url_for('.ielts_speaking', prompt=prompt_key))
+    return redirect(url_for('.ielts_speaking', prompt=prompt_key, _anchor='ielts-' + prompt_key))
+
+
+@bp.post('/vocabulary/next')
+def next_word():
+    enrollment = db.get_or_404(learning.Enrollment, current_user.id)
+    current = learning.current_word(enrollment.user_id)
+    current_id = current.id if current else None
+    if request.form.get('word_id', type=int) == current_id:
+        if not learning.next_word(enrollment, current):
+            return redirect(url_for('.ielts_speaking', word_status='unavailable', _anchor='ielts-vocabulary'))
+    return redirect(url_for('.ielts_speaking', _anchor='ielts-vocabulary'))
+
+
+@bp.post('/vocabulary/check')
+def check_word():
+    word = learning.VocabularyWord.query.filter_by(
+        user_id=current_user.id, id=request.form.get('word_id', type=int)).first_or_404()
+    answer = request.form.get('answer', '').strip()
+    if not 1 <= len(answer) <= 32:
+        abort(400, translate('Enter one word of up to 32 characters.'))
+    if answer.casefold() == word.word:
+        word.completed = True
+        db.session.commit()
+    return redirect(url_for('.ielts_speaking',
+                            word_status=None if word.completed else 'retry',
+                            _anchor='ielts-vocabulary'))

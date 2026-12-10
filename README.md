@@ -475,3 +475,9 @@ placement. Learners choose a Part 1, 2, or 3 practice prompt, type what they
 would say, and receive feedback on relevance, coherence, vocabulary, and
 grammar. Responses and feedback are saved by account and prompt. Typed
 practice does not assess pronunciation or spoken fluency.
+
+All three IELTS Speaking parts are displayed as cards on the same page. The
+vocabulary card uses the Everyday English placement level to generate a word,
+definition, example and fill-in-the-blank exercise. Learners can skip familiar
+words. Previously shown words are saved so they can be excluded from later
+practice.

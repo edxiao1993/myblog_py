@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -9,8 +10,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from database import db
-from models.english_learning import Attempt, Enrollment, IeltsAttempt, Lesson
-from services.english_curriculum import COURSE, IELTS_PROMPTS, QUESTIONS, WRITING_PROMPT
+from models.english_learning import Attempt, Enrollment, IeltsAttempt, Lesson, VocabularyWord
+from services.english_curriculum import COURSE, IELTS_PROMPTS, QUESTIONS, VOCABULARY, WRITING_PROMPT
 from services.pi_service import PiService
 
 
@@ -202,3 +203,49 @@ def check_ielts_answer(attempt):
                                                       IeltsAttempt.feedback.is_(None))
                            .values(feedback=feedback))
         db.session.commit()
+
+
+def current_word(user_id):
+    return VocabularyWord.query.filter_by(user_id=user_id).order_by(VocabularyWord.position.desc()).first()
+
+
+def next_word(enrollment, current):
+    user_id, level = enrollment.user_id, enrollment.level
+    position = current.position + 1 if current else 0
+    seen = [row[0] for row in db.session.execute(
+        select(VocabularyWord.word).where(VocabularyWord.user_id == user_id)
+        .order_by(VocabularyWord.position.desc()))]
+    db.session.rollback()
+
+    entry = ask_ai(
+        'Teach one useful English word at the requested learner level. Return four strings: '
+        'word, definition, example, exercise. The word must be lowercase and a single word '
+        'of letters. Choose a word outside the supplied previous words. Give a short plain '
+        'English definition and a natural example containing the exact word. The exercise '
+        'must be a different sentence with one blank shown as ___, in which the exact word '
+        'fits naturally without changing its form. Keep each sentence under 30 words.',
+        {'level': level, 'previous_words': seen[:30]},
+        {'word': 32, 'definition': 280, 'example': 400, 'exercise': 400})
+    if entry:
+        word = entry['word'].strip().lower()
+        if (not re.fullmatch(r'[a-z]{2,32}', word) or word in seen
+                or entry['exercise'].count('___') != 1
+                or not re.search(rf'\b{word}\b', entry['example'], re.IGNORECASE)
+                or re.search(rf'\b{word}\b', entry['exercise'], re.IGNORECASE)):
+            entry = None
+        else:
+            entry['word'] = word
+    if entry is None:
+        fallback = next((item for item in VOCABULARY[level] if item[0] not in seen), None)
+        if fallback is None:
+            return False
+        entry = dict(zip(('word', 'definition', 'example', 'exercise'), fallback))
+
+    db.session.add(VocabularyWord(user_id=user_id, position=position, **entry))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if not VocabularyWord.query.filter_by(user_id=user_id, position=position).first():
+            raise
+    return True

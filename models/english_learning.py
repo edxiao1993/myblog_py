@@ -48,3 +48,20 @@ class IeltsAttempt(db.Model):
     prompt_key = db.Column(db.String(64), nullable=False)
     answer = db.Column(db.Text, nullable=False)
     feedback = db.Column(db.JSON(none_as_null=True))
+
+
+class VocabularyWord(db.Model):
+    __tablename__ = 'english_vocabulary_word'
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'position'),
+        db.UniqueConstraint('user_id', 'word'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('english_enrollment.user_id'), nullable=False)
+    position = db.Column(db.Integer, nullable=False)
+    word = db.Column(db.String(32), nullable=False)
+    definition = db.Column(db.String(280), nullable=False)
+    example = db.Column(db.String(400), nullable=False)
+    exercise = db.Column(db.String(400), nullable=False)
+    completed = db.Column(db.Boolean, nullable=False, default=False)
