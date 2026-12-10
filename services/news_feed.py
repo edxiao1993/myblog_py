@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html import unescape
 from html.parser import HTMLParser
+from http.client import IncompleteRead
 from pathlib import Path
 import re
 import tempfile
@@ -12,11 +13,12 @@ from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
+from services.google_news import HOST as GOOGLE_NEWS_HOST, resolve_google_news
 
 SHANGHAI = ZoneInfo('Asia/Shanghai')
 # Google News discovery is a fallback, not a guarantee of access from China.
 SOURCES = [
-    ('36kr', '36氪', '36kr.com', 'https://36kr.com/feed'),
+    ('36kr', '36氪', '36kr.com', 'https://www.36kr.com/feed'),
     ('huggingface', 'Hugging Face Daily Papers', 'huggingface.co/papers', None),
     ('hf_leaderboards', 'Hugging Face Leaderboards', 'huggingface.co/spaces', None),
     ('arxiv_ai', 'arXiv cs.AI', 'arxiv.org', 'https://rss.arxiv.org/rss/cs.AI'),
@@ -42,6 +44,14 @@ SOURCES = [
     ('xueqiu', '雪球', 'xueqiu.com', None),
 ]
 SOURCE_LIMIT = 3
+AI_SOURCES = {
+    '36kr', 'huggingface', 'hf_leaderboards', 'arxiv_ai', 'arxiv_cl',
+    'github', 'deepmind', 'infoq', 'oreilly', 'aws', 'openai', 'anthropic',
+}
+SOURCE_CATEGORIES = {
+    source_id: ('ai' if source_id in AI_SOURCES else 'economy')
+    for source_id, _, _, _ in SOURCES
+}
 DISCOVERY_QUERIES = {
     'substack': 'site:substack.com (finance OR economy OR investing OR 财经)',
     '36kr': 'site:36kr.com ("8点1氪" OR AI OR 智能体 OR 经济)',
@@ -101,7 +111,8 @@ def parse_feed(payload, source_id, now, max_age_days=3):
             published = parsedate_to_datetime(date) if date else None
         except (ValueError, TypeError):
             try:
-                published = datetime.fromisoformat(date.replace('Z', '+00:00'))
+                iso_date = re.sub(r'\s+([+-]\d{4})$', r'\1', date)
+                published = datetime.fromisoformat(iso_date.replace('Z', '+00:00'))
             except (ValueError, AttributeError):
                 published = None
         # Unknown dates are excluded: never pass old search results off as fresh news.
@@ -127,7 +138,13 @@ def parse_feed(payload, source_id, now, max_age_days=3):
 def fetch(url):
     request = Request(url, headers={'User-Agent': os.environ.get('NEWS_USER_AGENT', 'MyBlogNews/1.0 (RSS reader)')})
     with urlopen(request, timeout=15) as response:
-        payload = response.read(2 * 1024 * 1024 + 1)
+        try:
+            payload = response.read(2 * 1024 * 1024 + 1)
+        except IncompleteRead as error:
+            if urlsplit(url).hostname != GOOGLE_NEWS_HOST:
+                raise
+            # The XML parser still rejects a feed whose closing tags are missing.
+            payload = error.partial
     if len(payload) > 2 * 1024 * 1024:
         raise ValueError('Feed too large')
     return payload
@@ -221,19 +238,45 @@ def collect(config, now=None, stop_event=None):
             if source_id == 'github' and fresh:
                 items = {key: item for key, item in items.items() if item['source_id'] != source_id}
             for item in fresh:
-                items[(source_id, item['url'])] = item
+                key = (source_id, item['url'])
+                wrapper = items.get(key, {}).get('google_news_url')
+                items[key] = dict(item, google_news_url=wrapper) if wrapper else item
             status.update(status='ok' if fresh else 'empty', last_success=now.isoformat())
         except Exception:
             # Do not persist response bodies or credentials in error messages.
             status['status'] = 'failed'
         statuses.append(status)
-    # Cap each source independently so research or finance volume cannot crowd out others.
-    selected = []
-    for source_id in active:
-        selected.extend(sorted((item for item in items.values() if item['source_id'] == source_id),
-                               key=item_date, reverse=True)[:SOURCE_LIMIT])
+    # Shortlist each source before making external requests, with room for duplicates.
+    candidates = [
+        item for source_id in active
+        for item in sorted((item for item in items.values() if item['source_id'] == source_id),
+                           key=item_date, reverse=True)[:SOURCE_LIMIT * 2]
+    ]
+    resolved = {item['google_news_url']: item['url'] for item in candidates if item.get('google_news_url')}
+    pending = list(dict.fromkeys(
+        item['url'] for item in candidates
+        if urlsplit(item['url']).hostname == GOOGLE_NEWS_HOST and item['url'] not in resolved
+    ))
+    if pending:
+        resolved.update(resolve_google_news(pending))
+    selected = {}
+    for item in candidates:
+        source_items = selected.setdefault(item['source_id'], {})
+        original = item['url']
+        publisher = resolved.get(original)
+        if publisher:
+            item = dict(item, url=publisher, google_news_url=original)
+        existing = source_items.get(item['url'])
+        if existing:
+            # Keep publisher feed content when a discovery result matches its URL.
+            direct = item if not publisher else existing
+            wrapper = item.get('google_news_url') or existing.get('google_news_url')
+            source_items[item['url']] = dict(direct, google_news_url=wrapper) if wrapper else direct
+        elif len(source_items) < SOURCE_LIMIT:
+            source_items[item['url']] = item
     result = {'updated_at': now.isoformat(), 'sources': statuses,
-              'items': sorted(selected, key=item_date, reverse=True)}
+              'items': sorted((item for group in selected.values() for item in group.values()),
+                              key=item_date, reverse=True)}
     atomic_json(root(config) / (now.date().isoformat() + '.json'), result)
     atomic_json(root(config) / 'latest.json', result)
     return result

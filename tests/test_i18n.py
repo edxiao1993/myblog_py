@@ -261,7 +261,7 @@ class LanguageTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         literal = r"(?:'(?:\\.|[^'\\])*')|(?:\"(?:\\.|[^\"\\])*\")"
         pattern = re.compile(r"(?<![\w])(?:_|t|status)\(\s*(" + literal + r")")
-        for path in [*root.joinpath('templates').glob('*.html'), root / 'static/js/pi-agent.js', root / 'static/js/coding-agent.js', root / 'static/js/moments.js']:
+        for path in [*root.joinpath('templates').glob('*.html'), root / 'static/js/pi-agent.js', root / 'static/js/coding-agent.js', root / 'static/js/moments.js', root / 'static/js/news.js', root / 'static/js/rss-stream.js']:
             for match in pattern.finditer(path.read_text()):
                 key = ast.literal_eval(match[1])
                 self.assertIn(key, ZH_CN, f'Missing Chinese translation: {path.name}: {key}')

@@ -1,38 +1,214 @@
 {% extends 'base.html' %}
 {% block title %}{{ _('News Feed') }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/news.css') }}">
+{% endblock %}
 {% block content %}
 {% include 'news_tabs.html' %}
-<section class="hero-banner p-4 mb-4">
-    <h1>{{ _('News Feed') }}</h1>
-    <p>{{ _('Shared news from AI and economy sources. Original content is not translated.') }}</p>
-    <p class="mb-1">{{ _('Scheduled at 08:10 and 20:10 (Asia/Shanghai).') }}</p>
-    <p class="mb-1">{{ _('Articles cover the last 3 days. Ranking snapshots use collection time. Search indexing may delay updates.') }}</p>
-    <small>{{ _('Last collection attempt') }}: {{ feed.updated_at or _('Not collected yet') }}</small>
-    {% if feed.updated_at %}<p class="mt-3 mb-0"><a class="btn btn-outline-primary" href="{{ url_for('news.download') }}" download>{{ _('Download news JSON') }}</a></p>{% endif %}
-</section>
-{% if feed.sources %}
-<details class="card p-3 mb-4">
-    <summary>{{ _('Source status') }}</summary>
-    <ul class="mt-3 mb-0">
-    {% for source in feed.sources %}
-        <li>{{ source.name }} — {{ _('Collection failed; previous results retained') if source.status == 'failed' else _('No recent dated items found') if source.status == 'empty' else _('Collected') }}
-            <small>({{ _('Last successful collection') }}: {{ source.last_success or _('Never') }})</small></li>
-    {% endfor %}
-    </ul>
-</details>
-{% endif %}
-<div class="row g-3">
-{% for item in feed['items'] %}
-    <div class="col-12 col-lg-6">
-        <article class="card p-3 h-100" style="overflow-wrap:anywhere">
-            <small class="text-muted">{{ source_names.get(item.source_id, item.source_id) }} · {% if item.published_at %}<time datetime="{{ item.published_at }}">{{ item.published_at }}</time>{% else %}{{ _('Ranking snapshot collected at {time}', time=item.collected_at) }}{% endif %}</small>
-            <h2 class="h5 mt-2"><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h2>
-            {% if item.summary %}<p style="white-space:pre-line">{{ item.summary }}</p>{% else %}<p>{{ _('Summary unavailable. Open the original article to read more.') }}</p>{% endif %}
-            <a class="mt-auto" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ _('Read original article') }}</a>
-        </article>
+<section id="news-feed-root" data-refresh-url="{{ url_for('news.refresh') }}" data-status-url="{{ url_for('news.status') }}" data-csrf="{{ csrf }}" data-running="{{ 'true' if collecting else 'false' }}">
+    <header class="hero-banner news-hero mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <h1 class="h3 fw-bold mb-1">{{ _('News Feed') }}</h1>
+                <p class="text-secondary mb-2">{{ _('Shared news from AI and economy sources. Original content is not translated.') }}</p>
+                <div class="news-hero-meta">
+                    <span>🕒 {{ _('Scheduled at 08:10 and 20:10 (Asia/Shanghai).') }}</span>
+                    <span>•</span>
+                    <span>{{ _('Articles cover the last 3 days. Ranking snapshots use collection time. Search indexing may delay updates.') }}</span>
+                </div>
+                <p id="news-collect-status" class="small text-muted mt-2 mb-0" role="status" aria-live="polite" {% if not collecting %}hidden{% endif %}>{{ _('Collecting latest news… Cached content remains available.') if collecting else '' }}</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="news-pill {{ 'news-status-ok' if feed.updated_at else 'news-status-never' }}">
+                    {{ _('Last collection attempt') }}:
+                    {% if feed.updated_at %}
+                        <time datetime="{{ feed.updated_at }}" data-relative-time>{{ feed.updated_at|news_time }}</time>
+                    {% else %}
+                        {{ _('Not collected yet') }}
+                    {% endif %}
+                </span>
+                <button id="news-refresh-btn" class="btn btn-primary btn-sm news-refresh-btn" type="button" {% if not news_enabled %}disabled title="{{ _('News collection is disabled by server configuration.') }}"{% endif %}>
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    <span>{{ _('Collect now') }}</span>
+                </button>
+                {% if feed.sources %}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#newsSourceStatusModal">
+                    <span>{{ _('Source status') }}</span>
+                    <span class="news-pill news-status-ok">{{ _('{count} OK', count=source_counts.ok) }}</span>
+                    {% if source_counts.empty %}
+                        <span class="news-pill news-status-empty">{{ _('{count} empty', count=source_counts.empty) }}</span>
+                    {% endif %}
+                    {% if source_counts.failed %}
+                        <span class="news-pill news-status-failed">{{ _('{count} failed', count=source_counts.failed) }}</span>
+                    {% endif %}
+                </button>
+                {% endif %}
+                {% if feed.updated_at %}
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('news.download') }}" download>⬇ {{ _('Download news JSON') }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    {% if feed.sources %}
+    <div class="modal fade" id="newsSourceStatusModal" tabindex="-1" aria-labelledby="newsSourceStatusModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border shadow rounded-3">
+                <div class="modal-header px-4 py-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <h2 class="modal-title h5 fw-bold mb-0" id="newsSourceStatusModalLabel">{{ _('Source status') }}</h2>
+                        <span class="news-pill news-status-ok">{{ _('{count} OK', count=source_counts.ok) }}</span>
+                        {% if source_counts.empty %}
+                            <span class="news-pill news-status-empty">{{ _('{count} empty', count=source_counts.empty) }}</span>
+                        {% endif %}
+                        {% if source_counts.failed %}
+                            <span class="news-pill news-status-failed">{{ _('{count} failed', count=source_counts.failed) }}</span>
+                        {% endif %}
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4">
+                    <div class="news-source-grid">
+                        {% for source in feed.sources %}
+                            <div class="news-source-tile">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <strong class="small">{{ source.name }}</strong>
+                                    <span class="news-pill {{ 'news-status-failed' if source.status == 'failed' else 'news-status-empty' if source.status == 'empty' else 'news-status-ok' }}">
+                                        {{ _('Failed') if source.status == 'failed' else _('Empty') if source.status == 'empty' else _('OK') }}
+                                    </span>
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    {% if source.method %}<span class="text-uppercase">{{ source.method }}</span> · {% endif %}
+                                    {{ _('Last successful collection') }}:
+                                    {% if source.last_success %}
+                                        <time datetime="{{ source.last_success }}">{{ source.last_success|news_time }}</time>
+                                    {% else %}
+                                        {{ _('Never') }}
+                                    {% endif %}
+                                </div>
+                                {% if source.status == 'failed' %}
+                                    <div class="small text-muted mt-1">{{ _('Collection failed; previous results retained') }}</div>
+                                {% elif source.status == 'empty' %}
+                                    <div class="small text-muted mt-1">{{ _('No recent dated items found') }}</div>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-4">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">{{ _('Close') }}</button>
+                </div>
+            </div>
+        </div>
     </div>
-{% else %}
-    <div class="col-12"><p class="card p-4">{{ _('No recent news available yet. Check source status after the next collection.') }}</p></div>
-{% endfor %}
-</div>
+    {% endif %}
+
+    {% if source_groups %}
+    <div class="news-toolbar shadow-xs mb-4">
+        <div class="d-flex flex-column flex-lg-row gap-3 align-items-lg-center justify-content-between">
+            <div class="news-chip-rail" role="group" aria-label="{{ _('Filter by topic') }}">
+                <button type="button" class="news-chip is-active" data-filter-cat="all" aria-pressed="true">
+                    <span>{{ _('All') }}</span>
+                    <span class="news-chip-count">{{ category_counts.all }}</span>
+                </button>
+                {% if category_counts.ai %}
+                <button type="button" class="news-chip" data-filter-cat="ai" aria-pressed="false">
+                    <span>{{ _('AI & Tech') }}</span>
+                    <span class="news-chip-count">{{ category_counts.ai }}</span>
+                </button>
+                {% endif %}
+                {% if category_counts.economy %}
+                <button type="button" class="news-chip" data-filter-cat="economy" aria-pressed="false">
+                    <span>{{ _('Economy & Finance') }}</span>
+                    <span class="news-chip-count">{{ category_counts.economy }}</span>
+                </button>
+                {% endif %}
+            </div>
+            <div class="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center">
+                <select id="news-source-filter" class="form-select form-select-sm" aria-label="{{ _('Filter by source') }}" style="min-width: 170px;">
+                    <option value="all">{{ _('All sources') }}</option>
+                    {% for group in source_groups %}
+                        <option value="{{ group.source_id }}">{{ group.source_name }}</option>
+                    {% endfor %}
+                </select>
+                <div class="news-search-wrap">
+                    <input id="news-search-input" type="search" class="form-control form-control-sm" placeholder="{{ _('Search headlines or summaries…') }}" aria-label="{{ _('Search headlines or summaries…') }}">
+                    <button id="news-search-clear" type="button" class="news-search-clear" aria-label="{{ _('Clear search') }}" hidden>×</button>
+                </div>
+            </div>
+        </div>
+        <div class="small text-muted mt-2" id="news-visible-count" aria-live="polite"></div>
+    </div>
+    {% endif %}
+
+    <div class="row g-3">
+    {% for group in source_groups %}
+        {% set group_search = ([group.source_name] + group['items']|map(attribute='title')|list + group['items']|map(attribute='summary')|select|list)|join(' ')|lower %}
+        <div class="col-12 col-lg-6" data-news-item data-category="{{ group.category }}" data-source="{{ group.source_id }}" data-search="{{ group_search }}">
+            <article class="card news-card h-100 shadow-xs hover-lift d-flex flex-column">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 border-bottom">
+                    <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                        <h2 class="h6 fw-bold mb-0">{{ group.source_name }}</h2>
+                        {% if group.category == 'ai' %}
+                            <span class="news-pill news-pill-ai">{{ _('AI & Tech') }}</span>
+                        {% elif group.category == 'economy' %}
+                            <span class="news-pill news-pill-economy">{{ _('Economy & Finance') }}</span>
+                        {% endif %}
+                    </div>
+                    <span class="news-pill news-pill-source">{{ _('{count} articles', count=group['items']|length) }}</span>
+                </div>
+                <ul class="list-unstyled rss-article-list mt-3 mb-0">
+                {% for item in group['items'] %}
+                    {% set article_host = item.url|news_host %}
+                    <li data-news-article data-search="{{ (item.title ~ ' ' ~ (item.summary or '') ~ ' ' ~ group.source_name)|lower }}">
+                        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                            {% if item.kind == 'ranking' %}
+                                <span class="news-pill news-pill-ranking">{{ _('Ranking') }}</span>
+                            {% endif %}
+                            {% if item.published_at %}
+                                <time datetime="{{ item.published_at }}" data-relative-time>{{ item.published_at|news_time }}</time>
+                            {% else %}
+                                <span>{{ _('Ranking snapshot collected at {time}', time=item.collected_at|news_time) }}</span>
+                            {% endif %}
+                        </div>
+                        <h3 class="rss-article-title"><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h3>
+                        {% if item.summary %}
+                        <div data-summary-box>
+                            <p class="news-summary" data-summary>{{ item.summary }}</p>
+                            <button type="button" class="btn btn-link news-summary-toggle" data-summary-toggle aria-expanded="false" hidden>{{ _('Show more') }}</button>
+                        </div>
+                        {% else %}
+                            <p class="small text-muted mb-1">{{ _('Summary unavailable. Open the original article to read more.') }}</p>
+                        {% endif %}
+                        <div class="d-flex align-items-center justify-content-between gap-2 small mt-2">
+                            <span class="text-muted text-truncate">{{ article_host }}</span>
+                            <a class="fw-medium text-decoration-none text-nowrap" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ _('Open in Google News') if article_host == 'news.google.com' else _('Read original article') }} ↗</a>
+                        </div>
+                    </li>
+                {% endfor %}
+                </ul>
+            </article>
+        </div>
+    {% else %}
+        <div class="col-12">
+            <div class="card p-5 text-center shadow-xs">
+                <div class="fs-2 mb-2">🗞️</div>
+                <p class="mb-0 text-secondary">{{ _('No recent news available yet. Check source status after the next collection.') }}</p>
+            </div>
+        </div>
+    {% endfor %}
+    </div>
+
+    {% if source_groups %}
+    <div id="news-filter-empty" class="card p-5 text-center shadow-xs mt-3" hidden>
+        <p class="text-secondary mb-3">{{ _('No articles match your current filter.') }}</p>
+        <div>
+            <button id="news-filter-reset" type="button" class="btn btn-sm btn-outline-primary">{{ _('Reset filters') }}</button>
+        </div>
+    </div>
+    {% endif %}
+</section>
+
+<button id="news-back-top" type="button" class="btn btn-primary news-back-top" aria-label="{{ _('Back to top') }}" title="{{ _('Back to top') }}" hidden>↑</button>
+<script src="{{ url_for('static', filename='js/news.js') }}" defer></script>
 {% endblock %}

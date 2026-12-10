@@ -44,8 +44,9 @@ SEC, Yahoo Finance, FRED, FT, WSJ and Seeking Alpha in addition to the original 
 sources. Set `NEWS_USER_AGENT` to a descriptive application identity with a real
 contact address for publishers such as SEC; do not put credentials in it.
 
-Only supplied summaries and links are stored, not full article bodies. Discovery
-links may redirect through Google News. No summaries are invented when unavailable.
+Only supplied summaries and links are stored, not full article bodies. Collection
+resolves Google News article links to publisher URLs when available and retries
+unresolved entries while they are still current. No summaries are invented when unavailable.
 Items must have a timezone-aware publication date within the last three days;
 undated, older, and future-dated articles are excluded. GitHub ranking snapshots
 are explicitly labelled with collection time instead of a publication time.

@@ -1,4 +1,17 @@
-<nav class="nav nav-pills gap-2 mb-4" aria-label="{{ _('News views') }}">
-    <a class="btn {{ 'btn-primary' if request.args.get('tab') != 'rss' else 'btn-outline-primary' }}" href="{{ url_for('news.index') }}" {% if request.args.get('tab') != 'rss' %}aria-current="page"{% endif %}>{{ _('News Feed') }}</a>
-    <a class="btn {{ 'btn-primary' if request.args.get('tab') == 'rss' else 'btn-outline-primary' }}" href="{{ url_for('news.index', tab='rss') }}" {% if request.args.get('tab') == 'rss' %}aria-current="page"{% endif %}>{{ _('RSS feeds stream') }}</a>
-</nav>
+{% set is_rss = request.args.get('tab') == 'rss' %}
+<div class="mb-4">
+    <nav class="news-tabs-bar" aria-label="{{ _('News views') }}">
+        <a class="news-tab-link {{ 'is-active' if not is_rss else '' }}" href="{{ url_for('news.index') }}" {% if not is_rss %}aria-current="page"{% endif %}>
+            <span>{{ _('News Feed') }}</span>
+            {% if not is_rss and feed is defined %}
+                <span class="news-tab-count">{{ feed['items']|length }}</span>
+            {% endif %}
+        </a>
+        <a class="news-tab-link {{ 'is-active' if is_rss else '' }}" href="{{ url_for('news.index', tab='rss') }}" {% if is_rss %}aria-current="page"{% endif %}>
+            <span>{{ _('RSS feeds stream') }}</span>
+            {% if is_rss and sources is defined %}
+                <span class="news-tab-count">{{ sources|length }}</span>
+            {% endif %}
+        </a>
+    </nav>
+</div>

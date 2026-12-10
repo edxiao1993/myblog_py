@@ -55,6 +55,46 @@ class NewsScheduler:
             self.thread.join(timeout=5)
 
 
+def collection_running(config):
+    folder = root(config)
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / '.schedule.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def start_manual_collection(config):
+    if not config.get('NEWS_ENABLED', True):
+        return False
+    config = dict(config)
+    folder = root(config)
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = (folder / '.schedule.lock').open('a')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        return False
+
+    def run():
+        try:
+            collect(config)
+        except Exception as error:
+            logging.getLogger(__name__).error('News collection failed (%s)', type(error).__name__)
+        finally:
+            lock.close()
+
+    try:
+        threading.Thread(target=run, name='news-collect', daemon=True).start()
+    except Exception:
+        lock.close()
+        raise
+    return True
+
+
 def start_news_scheduler(app):
     if app.testing or not app.config.get('NEWS_ENABLED', False):
         return None

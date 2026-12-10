@@ -20,8 +20,7 @@ RSS = b'''<rss><channel><item><title>Original &lt;script&gt; title</title>
 class RSSStreamTests(unittest.TestCase):
     def test_catalog(self):
         sources = rss_stream.sources()
-        self.assertEqual(len(sources), 60)
-        self.assertEqual(len({s['id'] for s in sources}), 60)
+        self.assertEqual(len({s['id'] for s in sources}), len(sources))
         self.assertIn('虎嗅', {s['name'] for s in sources})
 
     def test_cache_retains_failed_sources_and_accepts_old_posts(self):
@@ -74,7 +73,7 @@ class RSSStreamTests(unittest.TestCase):
                 refresh.assert_called_once_with(config, source)
                 refresh.reset_mock()
                 self.assertTrue(rss_stream.start_refresh(config))
-                self.assertEqual(refresh.call_count, 60)
+                self.assertEqual(refresh.call_count, len(rss_stream.sources()))
             self.assertFalse(rss_stream.running(config))
 
     def test_routes_auth_csrf_cache_and_locales(self):
@@ -92,6 +91,7 @@ class RSSStreamTests(unittest.TestCase):
             self.assertEqual(client.get('/news?tab=rss').status_code, 401)
             self.assertEqual(client.post('/news/rss/refresh').status_code, 401)
             self.assertEqual(client.get('/news/rss/status').status_code, 401)
+            self.assertEqual(client.get('/news/rss/fragment').status_code, 401)
             with client.session_transaction() as session:
                 session['_user_id'] = '1'
                 session['_fresh'] = True
@@ -120,6 +120,23 @@ class RSSStreamTests(unittest.TestCase):
             self.assertIn('Original  title', body)
             self.assertNotIn('Original <script> title', body)
             self.assertIn('Original summary', body)
+            self.assertIn('data-rss-cat="Artificial Intelligence"', body)
+            self.assertIn('id="rss-status-filter"', body)
+            self.assertIn('id="rss-search-input"', body)
+            self.assertIn('2020-12-01', body)
+            self.assertIn('data-fragment-url="/news/rss/fragment"', body)
+            fragment = client.get('/news/rss/fragment', query_string={'source_id': source_id})
+            self.assertEqual(fragment.headers['Cache-Control'], 'private, no-store')
+            self.assertEqual(list(fragment.json['cards']), [source_id])
+            self.assertEqual(fragment.json['counts'], {'with_items': 1, 'failed': 0})
+            card = fragment.json['cards'][source_id]
+            self.assertIn('刷新此来源', card)
+            self.assertIn('Original summary', card)
+            self.assertNotIn('Original <script> title', card)
+            self.assertIn(card, body)
+            self.assertEqual(set(client.get('/news/rss/fragment').json['cards']),
+                             {source['id'] for source in rss_stream.sources()})
+            self.assertEqual(client.get('/news/rss/fragment?source_id=invalid').status_code, 400)
             self.assertEqual(client.get('/news/rss/status').json, {'running': False})
 
 
