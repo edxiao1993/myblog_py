@@ -37,3 +37,14 @@ class Attempt(db.Model):
     lesson_id = db.Column(db.Integer, db.ForeignKey('english_lesson.id'), nullable=False, index=True)
     answer = db.Column(db.Text, nullable=False)
     feedback = db.Column(db.JSON(none_as_null=True))
+
+
+class IeltsAttempt(db.Model):
+    __tablename__ = 'english_ielts_attempt'
+    __table_args__ = (db.Index('ix_english_ielts_user_prompt', 'user_id', 'prompt_key', 'id'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    prompt_key = db.Column(db.String(64), nullable=False)
+    answer = db.Column(db.Text, nullable=False)
+    feedback = db.Column(db.JSON(none_as_null=True))

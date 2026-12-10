@@ -115,3 +115,45 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertIn('15 days practiced', page)
         self.assertIn('5-day streak', page)
         self.assertIn('Course complete', page)
+
+    @patch.object(learning, 'ask_ai', return_value=None)
+    def test_ielts_speaking_saves_answer_and_retries_private_feedback(self, ai):
+        path = '/learn/english/ielts-speaking'
+        prompt_id = 'public-space-cue-card'
+        home = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn(path, home)
+        page = self.client.get(f'{path}?prompt={prompt_id}').get_data(as_text=True)
+        self.assertIn('Describe a public place in your town that you enjoy visiting.', page)
+        self.assertIn('Find my level', home)
+        self.assertEqual(self.client.post(path, data={'prompt': prompt_id, 'answer': 'I like the park.'}).status_code, 400)
+        self.assertEqual(self.post('ielts-speaking', prompt='missing', answer='My answer.').status_code, 404)
+        self.assertEqual(self.post('ielts-speaking', prompt=prompt_id, answer='  ').status_code, 400)
+
+        answer = '<script>My answer</script>'
+        response = self.post('ielts-speaking', prompt=prompt_id, answer=answer)
+        self.assertEqual(response.location, f'{path}?prompt={prompt_id}')
+        page = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn('&lt;script&gt;My answer&lt;/script&gt;', page)
+        self.assertIn('Feedback is unavailable. Your answer is saved.', page)
+        self.assertIn(answer, ai.call_args.args[1]['answer'])
+        attempt = learning.IeltsAttempt.query.one()
+        attempt_id = attempt.id
+        self.assertEqual(attempt.prompt_key, prompt_id)
+        self.assertIsNone(attempt.feedback)
+
+        self.sign_in(2)
+        self.assertNotIn('My answer', self.client.get(response.location).get_data(as_text=True))
+        self.assertEqual(self.post('ielts-speaking/feedback', attempt_id=attempt_id).status_code, 404)
+        self.sign_in(1)
+        ai.return_value = {'relevance': 'Say why you go there.', 'coherence': 'Link the ideas.',
+                           'vocabulary': 'Try “nearby”.', 'grammar': 'Use “go to”.',
+                           'sample': '<em>I go to the park nearby.</em>'}
+        self.assertEqual(self.post('ielts-speaking/feedback', attempt_id=attempt_id).location, response.location)
+        self.client.set_cookie('language', 'zh-CN')
+        page = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn('雅思口语', page)
+        self.assertIn('内容与切题程度', page)
+        self.assertIn('Say why you go there.', page)
+        self.assertIn('&lt;em&gt;I go to the park nearby.&lt;/em&gt;', page)
+        self.assertEqual(learning.IeltsAttempt.query.count(), 1)
+        self.assertIsNone(db.session.get(learning.Enrollment, 1))

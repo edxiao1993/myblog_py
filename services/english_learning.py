@@ -9,8 +9,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from database import db
-from models.english_learning import Attempt, Enrollment, Lesson
-from services.english_curriculum import COURSE, QUESTIONS, WRITING_PROMPT
+from models.english_learning import Attempt, Enrollment, IeltsAttempt, Lesson
+from services.english_curriculum import COURSE, IELTS_PROMPTS, QUESTIONS, WRITING_PROMPT
 from services.pi_service import PiService
 
 
@@ -45,6 +45,10 @@ def ask_ai(task, data, fields):
                     return None
                 response = '\n'.join(block['text'] for block in message.get('content', [])
                                      if block.get('type') == 'text')
+        response = response.strip()
+        opening, _, body = response.partition('\n')
+        if opening.lower() in ('```json', '```') and body.endswith('\n```'):
+            response = body[:-4]
         result = json.loads(response)
         if not isinstance(result, dict) or result.keys() != fields.keys():
             return None
@@ -177,3 +181,24 @@ def prepare_due(stopped):
             current_app.logger.error('English lesson preparation failed (%s)', type(error).__name__)
         finally:
             db.session.remove()
+
+
+def check_ielts_answer(attempt):
+    part, _, prompt, cues = IELTS_PROMPTS[attempt.prompt_key]
+    attempt_id = attempt.id
+    data = {'part': part, 'prompt': prompt, 'cues': cues, 'answer': attempt.answer}
+    db.session.rollback()
+    feedback = ask_ai(
+        'Review this typed answer to an IELTS-style speaking question. Return five strings: '
+        'relevance (does it answer the question and develop the ideas?), coherence (how '
+        'the written ideas connect), vocabulary (word choice and range), grammar (accuracy '
+        'and range), and sample (a natural spoken-style answer appropriate to this part). '
+        'Give one concise, specific sentence per comment. If the answer is off-topic '
+        'or too short to assess, say so and suggest how to start. Use clear English. '
+        'Do not give a band score or infer pronunciation, speech fluency, or delivery from text.',
+        data, {'relevance': 450, 'coherence': 450, 'vocabulary': 450, 'grammar': 450, 'sample': 2400})
+    if feedback:
+        db.session.execute(update(IeltsAttempt).where(IeltsAttempt.id == attempt_id,
+                                                      IeltsAttempt.feedback.is_(None))
+                           .values(feedback=feedback))
+        db.session.commit()

@@ -23,9 +23,10 @@ def protect():
 @bp.get('')
 def page():
     session.setdefault('english_csrf', secrets.token_hex(32))
+    ielts_url = url_for('.ielts_speaking')
     enrollment = db.session.get(learning.Enrollment, current_user.id)
     if enrollment is None:
-        return render_template('english_learning.html', questions=learning.QUESTIONS,
+        return render_template('english_learning.html', ielts_url=ielts_url, questions=learning.QUESTIONS,
                                writing_prompt=learning.WRITING_PROMPT)
 
     history = learning.Lesson.query.filter_by(user_id=current_user.id).order_by(
@@ -41,7 +42,7 @@ def page():
         lesson = history[0]
     attempt = (learning.Attempt.query.filter_by(lesson_id=lesson.id)
                .order_by(learning.Attempt.id.desc()).first() if lesson else None)
-    return render_template('english_learning.html', enrollment=enrollment, lesson=lesson, attempt=attempt,
+    return render_template('english_learning.html', ielts_url=ielts_url, enrollment=enrollment, lesson=lesson, attempt=attempt,
                            history=history, days=days, streak=streak, total=total)
 
 
@@ -124,3 +125,37 @@ def finish():
             abort(400, translate('Submit a practice answer before finishing the lesson.'))
         learning.finish(enrollment, lesson)
     return redirect(url_for('.page'))
+
+
+@bp.route('/ielts-speaking', methods=['GET', 'POST'])
+def ielts_speaking():
+    options = learning.IELTS_PROMPTS
+    values = request.form if request.method == 'POST' else request.args
+    prompt_key = values.get('prompt', next(iter(options)))
+    if prompt_key not in options:
+        abort(404)
+    if request.method == 'POST':
+        answer = request.form.get('answer', '').strip()
+        if not 1 <= len(answer) <= 3000:
+            abort(400, translate('Write an answer of up to 3,000 characters.'))
+        attempt = learning.IeltsAttempt(user_id=current_user.id, prompt_key=prompt_key, answer=answer)
+        db.session.add(attempt)
+        db.session.commit()
+        learning.check_ielts_answer(attempt)
+        return redirect(url_for('.ielts_speaking', prompt=prompt_key))
+
+    session.setdefault('english_csrf', secrets.token_hex(32))
+    attempt = learning.IeltsAttempt.query.filter_by(user_id=current_user.id, prompt_key=prompt_key).order_by(
+        learning.IeltsAttempt.id.desc()).first()
+    return render_template('ielts_speaking.html', options=options, prompt_key=prompt_key,
+                           prompt=options[prompt_key], attempt=attempt)
+
+
+@bp.post('/ielts-speaking/feedback')
+def ielts_feedback():
+    attempt = learning.IeltsAttempt.query.filter_by(id=request.form.get('attempt_id', type=int),
+                                                   user_id=current_user.id).first_or_404()
+    prompt_key = attempt.prompt_key
+    if attempt.feedback is None:
+        learning.check_ielts_answer(attempt)
+    return redirect(url_for('.ielts_speaking', prompt=prompt_key))

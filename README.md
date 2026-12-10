@@ -469,3 +469,9 @@ lessons use authored examples, and written answers remain saved for feedback
 retry. The scheduler checks due lessons once a minute and honors each learner’s
 configured time zone and hour. An unfinished lesson stays available until
 completed.
+
+IELTS Speaking is available at `/learn/english/ielts-speaking` without
+placement. Learners choose a Part 1, 2, or 3 practice prompt, type what they
+would say, and receive feedback on relevance, coherence, vocabulary, and
+grammar. Responses and feedback are saved by account and prompt. Typed
+practice does not assess pronunciation or spoken fluency.
