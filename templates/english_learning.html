@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}{{ _("English Practice") }} · {{ _("My Blog") }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/english-learning.css') }}">
+<script src="{{ url_for('static', filename='js/english-learning.js') }}" defer></script>
+{% endblock %}
+
+{% macro token() %}
+<input type="hidden" name="csrf_token" value="{{ session.english_csrf }}">
+{% endmacro %}
+{% macro schedule(zone, hour) %}
+<div class="row g-3 mb-3">
+    <div class="col-sm">
+        <label for="english-zone" class="form-label">{{ _("Time zone") }}</label>
+        <input id="english-zone" name="zone" class="form-control" value="{{ zone }}"
+               placeholder="Asia/Shanghai" maxlength="64" required {% if not zone %}data-browser-zone{% endif %}>
+    </div>
+    <div class="col-sm">
+        <label for="english-hour" class="form-label">{{ _("Daily lesson time") }}</label>
+        <select id="english-hour" name="hour" class="form-select">
+            {% for h in range(24) %}
+            <option value="{{ h }}"{% if h == hour %} selected{% endif %}>{{ '%02d:00'|format(h) }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="english-learning mx-auto my-4">
+    <header class="mb-4">
+        <h1>{{ _("English Practice") }}</h1>
+        {% if enrollment %}
+        <p class="mb-0">{{ _("Everyday English") }} ·
+            {{ {"beginner": _("Beginner"), "intermediate": _("Intermediate"), "advanced": _("Advanced")}[enrollment.level] }}
+        </p>
+        {% endif %}
+        {% if ielts_url %}
+        <a class="btn btn-outline-primary mt-2" href="{{ ielts_url }}">{{ _("IELTS Speaking") }}</a>
+        {% endif %}
+    </header>
+    {% if not enrollment %}
+    <section class="card card-body p-3 p-sm-4">
+        <h2 class="h4">{{ _("Find your starting level") }}</h2>
+        <p>{{ _("Answer six short questions and write a reply. Your result estimates your reading and writing level.") }}</p>
+        <form action="{{ url_for('.place') }}" method="post">
+            {{ token() }}
+            {% for question, options, correct in questions %}
+            {% set question_id = loop.index0 %}
+            <fieldset lang="en" class="mb-4">
+                <legend class="fs-6 fw-semibold">{{ question }}</legend>
+                {% for option in options %}
+                <label class="form-check d-flex gap-2 align-items-baseline py-1">
+                    <input type="radio" class="form-check-input" name="q{{ question_id }}" value="{{ loop.index0 }}" required>
+                    <span>{{ option }}</span>
+                </label>
+                {% endfor %}
+            </fieldset>
+            {% endfor %}
+            <label for="placement-writing" class="form-label fw-semibold" lang="en">{{ writing_prompt }}</label>
+            <textarea id="placement-writing" name="writing" class="form-control mb-4" rows="3" maxlength="1200"
+                      placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+            {{ schedule('', 3) }}
+            <button class="btn btn-primary">{{ _("Find my level") }}</button>
+        </form>
+    </section>
+    {% else %}
+    <section class="card card-body p-3 p-sm-4 mb-3">
+        {% if lesson %}
+        <p class="small mb-1">{{ _("Completed lesson") if lesson.completed_date else _("Your next lesson") }}</p>
+        <h2 class="h4" lang="en">{{ lesson.content.objective }}</h2>
+        <h3 class="h6 mt-3">{{ _("Example") }}</h3>
+        <p lang="en">{{ lesson.content.example }}</p>
+        <h3 class="h6 mt-2">{{ _("Your turn") }}</h3>
+        <p lang="en">{{ lesson.content.prompt }}</p>
+        {% if attempt %}
+        <div class="border rounded p-3 mb-3">
+            <h3 class="h6">{{ _("Your saved answer") }}</h3>
+            <p lang="en" class="english-answer">{{ attempt.answer }}</p>
+            {% if attempt.feedback %}
+            <h3 class="h6">{{ _("Feedback") }}</h3>
+            <p lang="en">{{ attempt.feedback.strength }}</p>
+            <p lang="en">{{ attempt.feedback.improvement }}</p>
+            <h3 class="h6">{{ _("Sample reply") }}</h3>
+            <p class="mb-0" lang="en">{{ attempt.feedback.sample }}</p>
+            {% else %}
+            <p>{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
+            <form method="post" action="{{ url_for('.feedback') }}">
+                {{ token() }}
+                <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+                <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
+                <button class="btn btn-outline-secondary">{{ _("Retry feedback") }}</button>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% if not lesson.completed_date %}
+        <form action="{{ url_for('.answer') }}" method="post">
+            {{ token() }}
+            <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+            <label class="form-label" for="practice-answer">{{ _("Try another reply") if attempt else _("Your reply") }}</label>
+            <textarea id="practice-answer" class="form-control mb-3" name="answer" rows="3" maxlength="1200"
+                      placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+            <button class="btn {{ 'btn-outline-secondary' if attempt else 'btn-primary' }}">{{ _("Check my answer") }}</button>
+        </form>
+        {% if lesson.content.review %}
+        <details class="mt-3">
+            <summary>{{ _("Review the previous lesson") }}</summary>
+            <p class="mt-2" lang="en">{{ lesson.content.review.prompt }}</p>
+            <details><summary>{{ _("Show example reply") }}</summary>
+                <p class="mt-2 mb-0" lang="en">{{ lesson.content.review.example }}</p>
+            </details>
+        </details>
+        {% endif %}
+        {% if attempt %}
+        <form class="mt-3" action="{{ url_for('.finish') }}" method="post">
+            {{ token() }}
+            <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+            <button class="btn btn-primary">{{ _("Finish lesson") }}</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <a href="{{ url_for('.page') }}">{{ _("Back to practice") }}</a>
+        {% endif %}
+        {% elif enrollment.position == total %}
+        <h2 class="h4 mb-0">{{ _("Course complete") }}</h2>
+        {% else %}
+        <h2 class="h4">{{ _("Your next lesson") }}</h2>
+        {% if history %}
+        <p>{{ _("New lessons are prepared daily at {time} ({zone}).", time='%02d:00'|format(enrollment.hour), zone=enrollment.zone) }}</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('.prepare') }}">
+            {{ token() }}
+            <button class="btn btn-primary">{{ _("Check for a new lesson") if history else _("Start your first lesson") }}</button>
+        </form>
+        {% endif %}
+    </section>
+    <section class="card card-body p-3 p-sm-4 mb-3">
+        <h2 class="h5">{{ _("Your progress") }}</h2>
+        <p>{{ _("{count} days practiced", count=days) if days != 1 else _("1 day practiced") }} ·
+           {{ _("{count}-day streak", count=streak) }}</p>
+        <p class="mb-0">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</p>
+    </section>
+    {% if history|selectattr('completed_date')|list %}
+    <section class="card card-body p-3 p-sm-4 mb-3">
+        <h2 class="h5">{{ _("Past lessons") }}</h2>
+        <ul class="mb-0">
+            {% for item in history if item.completed_date %}
+            <li><a href="{{ url_for('.page', lesson=item.id) }}" lang="en">{{ item.content.objective }}</a>
+                <time datetime="{{ item.completed_date.isoformat() }}">{{ item.completed_date.isoformat() }}</time></li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+    <details class="card card-body p-3 p-sm-4">
+        <summary>{{ _("Lesson schedule") }}</summary>
+        <form class="mt-3" action="{{ url_for('.change_schedule') }}" method="post">
+            {{ token() }}
+            {{ schedule(enrollment.zone, enrollment.hour) }}
+            <button class="btn btn-outline-secondary">{{ _("Save schedule") }}</button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% endblock %}

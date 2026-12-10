@@ -454,3 +454,30 @@ contain counts and error types, not conversation content. The optional manual
 command loads the project's `.env`, needs no database connection, and exits
 nonzero if any user fails while continuing to process other users. Do not also
 install a cron job for the same task; the application now handles the schedule.
+
+### English Practice
+
+Signed-in users can open `/learn/english` for placement and daily practice. The
+course starts at one of three levels, each with 15 objectives. The application
+database stores placement, lessons, answers, feedback, and completion dates.
+Practice days and streaks use the local date recorded when a lesson is finished.
+
+The tutor uses the existing `PI_EXECUTABLE`, `PI_PROVIDER` and `PI_MODEL`
+settings. Only the exercise context and submitted text go to the configured
+model. If Pi is unavailable, the placement uses the fixed-question score,
+lessons use authored examples, and written answers remain saved for feedback
+retry. The scheduler checks due lessons once a minute and honors each learner’s
+configured time zone and hour. An unfinished lesson stays available until
+completed.
+
+IELTS Speaking is available at `/learn/english/ielts-speaking` without
+placement. Learners choose a Part 1, 2, or 3 practice prompt, type what they
+would say, and receive feedback on relevance, coherence, vocabulary, and
+grammar. Responses and feedback are saved by account and prompt. Typed
+practice does not assess pronunciation or spoken fluency.
+
+All three IELTS Speaking parts are displayed as cards on the same page. The
+vocabulary card uses the Everyday English placement level to generate a word,
+definition, example and fill-in-the-blank exercise. Learners can skip familiar
+words. Previously shown words are saved so they can be excluded from later
+practice.

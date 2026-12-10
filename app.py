@@ -12,6 +12,7 @@ from utils.logger import setup_logging
 from utils.i18n import init_i18n, translate
 from services.pi_memory_scheduler import start_memory_scheduler
 from services.news_scheduler import start_news_scheduler
+from services.english_scheduler import start_english_scheduler
 
 # Load environment variables
 load_dotenv()
@@ -107,6 +108,7 @@ def create_app():
     def ensure_memory_scheduler():
         start_memory_scheduler(app)
         start_news_scheduler(app)
+        start_english_scheduler(app)
 
     # Register blueprints
     register_blueprints(app)
@@ -121,4 +123,5 @@ if __name__ == '__main__':
     if not debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         start_memory_scheduler(app)
         start_news_scheduler(app)
+        start_english_scheduler(app)
     app.run(debug=debug)

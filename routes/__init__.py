@@ -1,4 +1,5 @@
 from .news import bp as news_bp
+from .english_learning import bp as english_learning_bp
 from .push import bp as push_bp
 from .agent_api import bp as agent_api_bp
 from .pi_agent import bp as pi_agent_bp
@@ -13,6 +14,7 @@ from .ai_sessions import bp as ai_sessions_bp
 
 def register_blueprints(app):
     app.register_blueprint(news_bp)
+    app.register_blueprint(english_learning_bp)
     app.register_blueprint(push_bp, url_prefix='/api/push')
     app.register_blueprint(agent_api_bp, url_prefix='/api/agent')
     app.register_blueprint(pi_agent_bp)
