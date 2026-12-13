@@ -21,16 +21,34 @@ def protect():
             abort(400, translate('Reload the page and try again.'))
 
 
-@bp.get('')
-def page():
+def _render_hub(active_tab='everyday', prompt_key=None):
     session.setdefault('english_csrf', secrets.token_hex(32))
-    ielts_url = url_for('.ielts_speaking')
-    enrollment = db.session.get(learning.Enrollment, current_user.id)
-    if enrollment is None:
-        return render_template('english_learning.html', ielts_url=ielts_url, questions=learning.QUESTIONS,
-                               writing_prompt=learning.WRITING_PROMPT)
+    user_id = current_user.id
+    enrollment = db.session.get(learning.Enrollment, user_id)
 
-    history = learning.Lesson.query.filter_by(user_id=current_user.id).order_by(
+    options = learning.IELTS_PROMPTS
+    ielts_attempt = learning.IeltsAttempt
+    latest_ids = (select(func.max(ielts_attempt.id)).where(ielts_attempt.user_id == user_id,
+                                                           ielts_attempt.prompt_key.in_(options))
+                  .group_by(ielts_attempt.prompt_key))
+    attempts = {row.prompt_key: row for row in ielts_attempt.query.filter(ielts_attempt.id.in_(latest_ids))}
+
+    context = {
+        'active_tab': active_tab,
+        'ielts_url': url_for('.ielts_speaking'),
+        'enrollment': enrollment,
+        'options': options,
+        'attempts': attempts,
+        'prompt_key': prompt_key,
+        'word_available': enrollment is not None,
+        'word': learning.current_word(user_id),
+    }
+
+    if enrollment is None:
+        context.update(questions=learning.QUESTIONS, writing_prompt=learning.WRITING_PROMPT)
+        return render_template('english_learning.html', **context)
+
+    history = learning.Lesson.query.filter_by(user_id=user_id).order_by(
         learning.Lesson.position.desc()).all()
     today = learning.local_now(enrollment).date()
     days, streak = learning.progress((item.completed_date for item in history if item.completed_date), today)
@@ -43,8 +61,16 @@ def page():
         lesson = history[0]
     attempt = (learning.Attempt.query.filter_by(lesson_id=lesson.id)
                .order_by(learning.Attempt.id.desc()).first() if lesson else None)
-    return render_template('english_learning.html', ielts_url=ielts_url, enrollment=enrollment, lesson=lesson, attempt=attempt,
-                           history=history, days=days, streak=streak, total=total)
+    context.update(lesson=lesson, attempt=attempt, history=history, days=days, streak=streak, total=total)
+    return render_template('english_learning.html', **context)
+
+
+@bp.get('')
+def page():
+    tab = request.args.get('tab', 'everyday')
+    if tab not in ('everyday', 'ielts', 'vocabulary') or request.args.get('lesson') is not None:
+        tab = 'everyday'
+    return _render_hub(active_tab=tab)
 
 
 def schedule():
@@ -145,16 +171,8 @@ def ielts_speaking():
         learning.check_ielts_answer(attempt)
         return redirect(url_for('.ielts_speaking', prompt=prompt_key, _anchor='ielts-' + prompt_key))
 
-    session.setdefault('english_csrf', secrets.token_hex(32))
-    user_id = current_user.id
-    attempt = learning.IeltsAttempt
-    latest_ids = (select(func.max(attempt.id)).where(attempt.user_id == user_id,
-                                                     attempt.prompt_key.in_(options))
-                  .group_by(attempt.prompt_key))
-    attempts = {row.prompt_key: row for row in attempt.query.filter(attempt.id.in_(latest_ids))}
-    enrollment = db.session.get(learning.Enrollment, user_id)
-    return render_template('ielts_speaking.html', options=options, attempts=attempts, prompt_key=prompt_key,
-                           word_available=enrollment is not None, word=learning.current_word(user_id))
+    tab = 'vocabulary' if request.args.get('tab') == 'vocabulary' else 'ielts'
+    return _render_hub(active_tab=tab, prompt_key=prompt_key)
 
 
 @bp.post('/ielts-speaking/feedback')
@@ -174,8 +192,8 @@ def next_word():
     current_id = current.id if current else None
     if request.form.get('word_id', type=int) == current_id:
         if not learning.next_word(enrollment, current):
-            return redirect(url_for('.ielts_speaking', word_status='unavailable', _anchor='ielts-vocabulary'))
-    return redirect(url_for('.ielts_speaking', _anchor='ielts-vocabulary'))
+            return redirect(url_for('.page', tab='vocabulary', word_status='unavailable', _anchor='ielts-vocabulary'))
+    return redirect(url_for('.page', tab='vocabulary', _anchor='ielts-vocabulary'))
 
 
 @bp.post('/vocabulary/check')
@@ -188,6 +206,7 @@ def check_word():
     if answer.casefold() == word.word:
         word.completed = True
         db.session.commit()
-    return redirect(url_for('.ielts_speaking',
+    return redirect(url_for('.page',
+                            tab='vocabulary',
                             word_status=None if word.completed else 'retry',
                             _anchor='ielts-vocabulary'))

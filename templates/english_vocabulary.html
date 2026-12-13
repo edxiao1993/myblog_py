@@ -1,45 +1,68 @@
-<section class="card card-body p-3 p-sm-4" id="ielts-vocabulary" aria-labelledby="ielts-vocabulary-title">
-    <h2 id="ielts-vocabulary-title" class="h4 mb-3">{{ _("Learn a New Word") }}</h2>
-    {% if not word_available %}
-    <p class="mb-0"><a href="{{ url_for('.page') }}">{{ _("Take the placement check to get words for your level.") }}</a></p>
-    {% else %}
-    {% set word_status = request.args.get('word_status') %}
-    {% if word_status == 'unavailable' %}
-    <p role="status">{{ _("A new word is unavailable right now. Try again later.") }}</p>
-    {% endif %}
-    {% if word %}
-    <h3 class="h5" lang="en">{{ word.word }}</h3>
-    <p lang="en">{{ word.definition }}</p>
-    <h4 class="h6">{{ _("Example") }}</h4>
-    <p lang="en">{{ word.example }}</p>
-    <div class="border rounded p-3 mb-3">
-        <h4 class="h6">{{ _("Fill in the blank") }}</h4>
-        <p id="vocabulary-sentence" lang="en">{{ word.exercise }}</p>
-        {% if word.completed %}
-        <p class="mb-0" role="status">{{ _("Correct. You used the word in context.") }}</p>
-        {% else %}
-        {% if word_status == 'retry' %}
-        <p role="status">{{ _("Try again. Use the word exactly as shown above.") }}</p>
+<section class="card shadow-xs english-vocab-card mx-auto" id="ielts-vocabulary" aria-labelledby="ielts-vocabulary-title">
+    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+        <h2 id="ielts-vocabulary-title" class="h4 fw-bold mb-0">{{ _("Learn a New Word") }}</h2>
+        {% if enrollment %}
+        <span class="badge english-soft-badge">{{ level_labels[enrollment.level] }}</span>
         {% endif %}
-        <form method="post" action="{{ url_for('.check_word') }}">
+    </div>
+    <div class="card-body p-3 p-sm-4">
+        {% if not word_available %}
+        <div class="english-empty-state text-center py-4">
+            <span class="english-empty-icon" aria-hidden="true">🌱</span>
+            <p class="mb-3">{{ _("Take the placement check to get words for your level.") }}</p>
+            <a class="btn btn-primary" href="{{ url_for('.page') }}" data-switch-tab="everyday">{{ _("Go to placement check") }}</a>
+        </div>
+        {% else %}
+        {% set word_status = request.args.get('word_status') %}
+        {% if word_status == 'unavailable' %}
+        <div class="english-alert english-alert-warn mb-3" role="status">{{ _("A new word is unavailable right now. Try again later.") }}</div>
+        {% endif %}
+        {% if word %}
+        <div class="english-word-showcase mb-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h3 class="english-word-term mb-0" lang="en">{{ word.word }}</h3>
+                {% if word.completed %}
+                <span class="badge english-status-done">{{ _("Completed") }}</span>
+                {% endif %}
+            </div>
+            <p class="english-word-def mb-3" lang="en">{{ word.definition }}</p>
+            <div class="english-callout english-callout-example mb-0">
+                <h4 class="english-callout-label">{{ _("Example") }}</h4>
+                <p class="mb-0" lang="en">{{ word.example }}</p>
+            </div>
+        </div>
+
+        <div class="english-vocab-exercise mb-4">
+            <h4 class="english-callout-label mb-2">{{ _("Fill in the blank") }}</h4>
+            <p id="vocabulary-sentence" class="english-vocab-sentence mb-3" lang="en">{{ word.exercise }}</p>
+            {% if word.completed %}
+            <div class="english-alert english-alert-success mb-0" role="status">{{ _("Correct. You used the word in context.") }}</div>
+            {% else %}
+            {% if word_status == 'retry' %}
+            <div class="english-alert english-alert-warn mb-3" role="status">{{ _("Try again. Use the word exactly as shown above.") }}</div>
+            {% endif %}
+            <form method="post" action="{{ url_for('.check_word') }}" class="english-vocab-form">
+                {{ token() }}
+                <input type="hidden" name="word_id" value="{{ word.id }}">
+                <label for="vocabulary-answer" class="form-label small fw-semibold">{{ _("Your answer") }}</label>
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <input class="form-control" id="vocabulary-answer" name="answer" maxlength="32"
+                           aria-describedby="vocabulary-sentence" autocomplete="off" autocapitalize="none" required>
+                    <button class="btn btn-primary flex-shrink-0">{{ _("Check my answer") }}</button>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('.next_word') }}">
             {{ token() }}
-            <input type="hidden" name="word_id" value="{{ word.id }}">
-            <label for="vocabulary-answer" class="form-label">{{ _("Your answer") }}</label>
-            <input class="form-control mb-2" id="vocabulary-answer" name="answer" maxlength="32"
-                   aria-describedby="vocabulary-sentence" autocomplete="off" autocapitalize="none" required>
-            <button class="btn btn-primary">{{ _("Check my answer") }}</button>
+            {% if word %}<input type="hidden" name="word_id" value="{{ word.id }}">{% endif %}
+            <button class="btn {{ 'btn-outline-secondary' if word and not word.completed else 'btn-primary' }}">
+                {% if not word %}{{ _("Get a word") }}
+                {% elif word.completed %}{{ _("Learn another word") }}
+                {% else %}{{ _("I know this word") }}{% endif %}
+            </button>
         </form>
         {% endif %}
     </div>
-    {% endif %}
-    <form method="post" action="{{ url_for('.next_word') }}">
-        {{ token() }}
-        {% if word %}<input type="hidden" name="word_id" value="{{ word.id }}">{% endif %}
-        <button class="btn {{ 'btn-outline-secondary' if word and not word.completed else 'btn-primary' }}">
-            {% if not word %}{{ _("Get a word") }}
-            {% elif word.completed %}{{ _("Learn another word") }}
-            {% else %}{{ _("I know this word") }}{% endif %}
-        </button>
-    </form>
-    {% endif %}
 </section>
