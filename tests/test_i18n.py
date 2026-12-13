@@ -19,7 +19,7 @@ class LanguageTests(unittest.TestCase):
         self.user = TestUser()
         login.user_loader(lambda uid: self.user)
         init_i18n(self.app)
-        endpoints = ['main.index', 'main.create_post', 'moments.moments',
+        endpoints = ['news.index', 'main.index', 'main.create_post', 'moments.moments',
                      'english_learning.page', 'ai_sessions.sessions_list', 'pi_agent.page', 'coding_agent.page', 'main.view_post', 'moments.add_moment', 'auth.login', 'auth.register', 'auth.logout']
         for endpoint in endpoints:
             self.app.add_url_rule('/test/' + endpoint, endpoint, lambda: '')
@@ -261,7 +261,7 @@ class LanguageTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         literal = r"(?:'(?:\\.|[^'\\])*')|(?:\"(?:\\.|[^\"\\])*\")"
         pattern = re.compile(r"(?<![\w])(?:_|t|status)\(\s*(" + literal + r")")
-        for path in [*root.joinpath('templates').glob('*.html'), root / 'static/js/pi-agent.js', root / 'static/js/coding-agent.js', root / 'static/js/moments.js']:
+        for path in [*root.joinpath('templates').glob('*.html'), root / 'static/js/pi-agent.js', root / 'static/js/coding-agent.js', root / 'static/js/moments.js', root / 'static/js/news.js', root / 'static/js/rss-stream.js']:
             for match in pattern.finditer(path.read_text()):
                 key = ast.literal_eval(match[1])
                 self.assertIn(key, ZH_CN, f'Missing Chinese translation: {path.name}: {key}')
@@ -307,6 +307,17 @@ class LanguageTests(unittest.TestCase):
                     self.assertLess(body.index('data-moment-content'), body.index(date_markup))
                     self.assertLess(body.index(date_markup), body.index('data-bs-target="#deleteModaltest"'))
                     self.assertIn('Posted on' if language == 'en' else '发布于', body)
+
+    def test_moment_add_button_is_icon_only_with_translated_accessible_label(self):
+        import re
+        for language, label in [('en', 'Add Secret Moment'), ('zh-CN', '添加私密动态')]:
+            self.client.set_cookie('language', language)
+            body = self.client.get('/preview/moments').get_data(as_text=True)
+            button = re.search(r'<button\b[^>]*data-bs-target="#addMomentModal"[^>]*>(.*?)</button>', body, re.S)
+            self.assertIsNotNone(button)
+            self.assertIn('aria-label="' + label + '"', button.group(0))
+            self.assertIn('title="' + label + '"', button.group(0))
+            self.assertEqual(button.group(1).strip(), '<span aria-hidden="true">+</span>')
 
     def test_moment_markdown_help_is_translated(self):
         for language, help_text in [('en', 'Markdown is supported.'), ('zh-CN', '支持 Markdown 格式。')]:

@@ -1,0 +1,17 @@
+{% set is_rss = request.args.get('tab') == 'rss' %}
+<div class="mb-4">
+    <nav class="news-tabs-bar" aria-label="{{ _('News views') }}">
+        <a class="news-tab-link {{ 'is-active' if not is_rss else '' }}" href="{{ url_for('news.index') }}" {% if not is_rss %}aria-current="page"{% endif %}>
+            <span>{{ _('News Feed') }}</span>
+            {% if not is_rss and feed is defined %}
+                <span class="news-tab-count">{{ feed['items']|length }}</span>
+            {% endif %}
+        </a>
+        <a class="news-tab-link {{ 'is-active' if is_rss else '' }}" href="{{ url_for('news.index', tab='rss') }}" {% if is_rss %}aria-current="page"{% endif %}>
+            <span>{{ _('RSS feeds stream') }}</span>
+            {% if is_rss and sources is defined %}
+                <span class="news-tab-count">{{ sources|length }}</span>
+            {% endif %}
+        </a>
+    </nav>
+</div>

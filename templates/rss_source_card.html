@@ -1,0 +1,51 @@
+{% set items_text = source['items']|map(attribute='title')|join(' ') %}
+<div class="col-12 col-lg-6" data-rss-source data-source-id="{{ source.id }}" data-category="{{ source.category }}" data-status="{{ source.status }}" data-has-items="{{ 'true' if source['items'] else 'false' }}" data-search="{{ (source.name ~ ' ' ~ _(source.category) ~ ' ' ~ items_text)|lower }}">
+    <article class="card news-card h-100 shadow-xs hover-lift d-flex flex-column">
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
+            <div class="min-w-0">
+                <h3 class="h6 fw-bold mb-1">{{ source.name }}</h3>
+                <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                    <span class="news-pill {{ 'news-status-failed' if source.status == 'failed' else 'news-status-empty' if source.status == 'empty' else 'news-status-never' if source.status == 'never' else 'news-status-ok' }}">
+                        {{ _('Failed') if source.status == 'failed' else _('Empty') if source.status == 'empty' else _('Not collected yet') if source.status == 'never' else _('Collected') }}
+                    </span>
+                    {% if source.last_success %}
+                        <span>{{ _('Updated') }} <time datetime="{{ source.last_success }}" data-relative-time>{{ source.last_success|news_time }}</time></span>
+                    {% elif source.last_attempt %}
+                        <span>{{ _('Last collection attempt') }}: <time datetime="{{ source.last_attempt }}">{{ source.last_attempt|news_time }}</time></span>
+                    {% endif %}
+                </div>
+            </div>
+            <button class="btn btn-outline-primary btn-sm rss-refresh" data-source="{{ source.id }}" type="button" aria-label="{{ _('Refresh {source}', source=source.name) }}">
+                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span>{{ _('Refresh source') }}</span>
+            </button>
+        </div>
+
+        {% if source.status == 'failed' %}
+            <p class="small text-danger mt-2 mb-0">{{ _('Collection failed; previous results retained') }}</p>
+        {% endif %}
+
+        {% if source['items'] %}
+            <ul class="list-unstyled rss-article-list mt-3 mb-0">
+            {% for item in source['items'] %}
+                <li>
+                    <time class="small text-muted" datetime="{{ item.published_at }}" data-relative-time>{{ item.published_at|news_time }}</time>
+                    <h4 class="rss-article-title"><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h4>
+                    {% if item.summary %}
+                    <div data-summary-box>
+                        <p class="news-summary" data-summary>{{ item.summary }}</p>
+                        <button type="button" class="btn btn-link news-summary-toggle" data-summary-toggle aria-expanded="false" hidden>{{ _('Show more') }}</button>
+                    </div>
+                    {% else %}
+                        <p class="small text-muted mb-0">{{ _('Summary unavailable. Open the original article to read more.') }}</p>
+                    {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p class="small text-muted mt-3 mb-0">
+                {{ _('No dated entries found') if source.status == 'empty' else _('Click Refresh source to load recent posts.') }}
+            </p>
+        {% endif %}
+    </article>
+</div>

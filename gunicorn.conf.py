@@ -51,8 +51,10 @@ def post_worker_init(worker):
     app = worker.wsgi
     if hasattr(app, 'extensions'):
         from services.pi_memory_scheduler import start_memory_scheduler
-        start_memory_scheduler(app)
+        from services.news_scheduler import start_news_scheduler
         from services.english_scheduler import start_english_scheduler
+        start_memory_scheduler(app)
+        start_news_scheduler(app)
         start_english_scheduler(app)
 
 
@@ -62,6 +64,8 @@ def worker_exit(server, worker):
     app = getattr(worker, 'wsgi', None)
     if hasattr(app, 'extensions'):
         from services.pi_memory_scheduler import stop_memory_scheduler
-        stop_memory_scheduler(app)
+        from services.news_scheduler import stop_news_scheduler
         from services.english_scheduler import stop_english_scheduler
+        stop_memory_scheduler(app)
+        stop_news_scheduler(app)
         stop_english_scheduler(app)

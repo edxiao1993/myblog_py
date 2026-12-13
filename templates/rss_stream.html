@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% block title %}{{ _('RSS feeds stream') }}{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/news.css') }}">
+{% endblock %}
+{% block content %}
+{% include 'news_tabs.html' %}
+<section id="rss-stream" data-refresh-url="{{ url_for('news.rss_refresh') }}" data-status-url="{{ url_for('news.rss_status') }}" data-fragment-url="{{ url_for('news.rss_fragment') }}" data-csrf="{{ csrf }}" data-running="{{ 'true' if refreshing else 'false' }}">
+    <header class="hero-banner news-hero mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <h1 class="h3 fw-bold mb-1">{{ _('RSS feeds stream') }}</h1>
+                <p class="text-secondary mb-2">{{ _('Cached RSS content is shared by all logged-in users. Refresh manually to load the latest 3 dated entries per source, including older posts from quiet feeds.') }}</p>
+                <div class="news-hero-meta">
+                    <span id="rss-status-badge" class="news-pill {{ 'news-status-running' if refreshing else 'news-status-ok' }}">{{ _('Refreshing') if refreshing else _('Cached') }}</span>
+                    <span id="rss-status" role="status" aria-live="polite">{{ _('Refreshing sources… Cached content remains available.') if refreshing else _('Showing last loaded content.') }}</span>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="rss-active-count" class="news-pill news-status-empty">{{ _('{count} active', count=rss_counts.with_items) }}</span>
+                <span id="rss-failed-count" class="news-pill news-status-failed"{% if not rss_counts.failed %} hidden{% endif %}>{{ _('{count} failed', count=rss_counts.failed) }}</span>
+                <button class="btn btn-primary btn-sm rss-refresh" type="button">
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    <span>{{ _('Refresh all sources') }}</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="news-toolbar shadow-xs mb-4">
+        <div class="d-flex flex-column gap-3">
+            <div class="news-chip-rail" role="group" aria-label="{{ _('Filter by category') }}">
+                <button type="button" class="news-chip is-active" data-rss-cat="all" aria-pressed="true">
+                    <span>{{ _('All') }}</span>
+                    <span class="news-chip-count">{{ rss_counts.total }}</span>
+                </button>
+                {% for cat in categories %}
+                <button type="button" class="news-chip" data-rss-cat="{{ cat }}" aria-pressed="false">
+                    <span>{{ _(cat) }}</span>
+                    <span class="news-chip-count">{{ cat_counts[cat] }}</span>
+                </button>
+                {% endfor %}
+            </div>
+            <div class="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center justify-content-between">
+                <div class="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center flex-grow-1">
+                    <select id="rss-status-filter" class="form-select form-select-sm" aria-label="{{ _('Filter by status') }}" style="max-width: 200px;">
+                        <option value="all">{{ _('All statuses') }}</option>
+                        <option value="has_items">{{ _('Has articles') }}</option>
+                        <option value="failed">{{ _('Failed') }}</option>
+                        <option value="never">{{ _('Not collected yet') }}</option>
+                    </select>
+                    <div class="news-search-wrap">
+                        <input id="rss-search-input" type="search" class="form-control form-control-sm" placeholder="{{ _('Search sources or articles…') }}" aria-label="{{ _('Search sources or articles…') }}">
+                        <button id="rss-search-clear" type="button" class="news-search-clear" aria-label="{{ _('Clear search') }}" hidden>×</button>
+                    </div>
+                </div>
+                <div class="small text-muted text-nowrap" id="rss-visible-count" aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+
+    {% for cat, cat_sources in grouped_sources %}
+    <div class="mb-4" data-rss-section="{{ cat }}">
+        <div class="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
+            <h2 class="h5 fw-bold mb-0">{{ _(cat) }}</h2>
+            <span class="small text-muted">{{ _('{count} sources', count=cat_sources|length) }}</span>
+        </div>
+        <div class="row g-3">
+        {% for source in cat_sources %}
+            {% include 'rss_source_card.html' %}
+        {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+
+    <div id="rss-filter-empty" class="card p-5 text-center shadow-xs mt-3" hidden>
+        <p class="text-secondary mb-3">{{ _('No sources match your current filter.') }}</p>
+        <div>
+            <button id="rss-filter-reset" type="button" class="btn btn-sm btn-outline-primary">{{ _('Reset filters') }}</button>
+        </div>
+    </div>
+</section>
+
+<button id="news-back-top" type="button" class="btn btn-primary news-back-top" aria-label="{{ _('Back to top') }}" title="{{ _('Back to top') }}" hidden>↑</button>
+<script src="{{ url_for('static', filename='js/news.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/rss-stream.js') }}" defer></script>
+{% endblock %}
