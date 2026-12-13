@@ -171,10 +171,13 @@ class EnglishLearningTests(unittest.TestCase):
 
         db.session.add(learning.Enrollment(user_id=1, level='intermediate', zone='UTC', hour=3))
         db.session.commit()
-        self.assertEqual(self.post('vocabulary/next').location, path + '#ielts-vocabulary')
+        next_response = self.post('vocabulary/next')
+        self.assertEqual(next_response.location, '/learn/english?tab=vocabulary#ielts-vocabulary')
         word = learning.VocabularyWord.query.one()
         self.assertEqual(ai.call_args.args[1]['level'], 'intermediate')
-        self.assertIn(word.word, self.client.get(path).get_data(as_text=True))
+        vocab_html = self.client.get(next_response.location).get_data(as_text=True)
+        self.assertIn(word.word, vocab_html)
+        self.assertIn('data-active-tab="vocabulary"', vocab_html)
         ai.return_value = {'word': word.word.upper(), 'definition': word.definition,
                            'example': word.example, 'exercise': word.exercise}
         self.assertEqual(self.post('vocabulary/check', word_id=word.id, answer='wrong').status_code, 302)
@@ -193,3 +196,27 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertTrue(second.completed)
         self.assertIn('Correct. You used the word in context.', self.client.get(path).get_data(as_text=True))
         self.assertEqual(db.session.get(learning.Enrollment, 1).position, 0)
+
+    def test_unified_hub_includes_all_learning_parts_and_tab_selection(self):
+        home = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn('data-active-tab="everyday"', home)
+        for panel in ('english-panel-everyday', 'english-panel-ielts', 'english-panel-vocabulary'):
+            self.assertIn(f'id="{panel}"', home)
+        self.assertIn('id="ielts-part-1"', home)
+        self.assertIn('id="ielts-vocabulary"', home)
+
+        vocab_page = self.client.get('/learn/english?tab=vocabulary').get_data(as_text=True)
+        self.assertIn('data-active-tab="vocabulary"', vocab_page)
+
+        ielts_page = self.client.get('/learn/english/ielts-speaking').get_data(as_text=True)
+        self.assertIn('data-active-tab="ielts"', ielts_page)
+        self.assertIn('id="english-panel-everyday"', ielts_page)
+
+        fallback_page = self.client.get('/learn/english?tab=unknown').get_data(as_text=True)
+        self.assertIn('data-active-tab="everyday"', fallback_page)
+
+        self.client.set_cookie('language', 'zh-CN')
+        zh_page = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn('日常课程、雅思口语练习与词汇积累，一站式学习。', zh_page)
+        self.assertIn('学习板块', zh_page)
+        self.assertIn('全部部分', zh_page)

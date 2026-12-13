@@ -1,8 +1,747 @@
+/* English Practice Unified Hub */
 .english-learning {
-    max-width: 44rem;
+    max-width: 68rem;
     overflow-wrap: anywhere;
 }
 
 .english-answer {
     white-space: pre-wrap;
+}
+
+/* Hero Banner */
+.english-hero-icon {
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.english-hero-subtitle {
+    color: var(--app-text-secondary);
+    font-size: 0.95rem;
+}
+
+.english-level-badge {
+    background: rgba(37, 99, 235, 0.12);
+    color: var(--app-primary);
+    font-weight: 600;
+    font-size: 0.8rem;
+    border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.english-level-badge-muted {
+    background: #f1f5f9;
+    color: var(--app-text-secondary);
+    border-color: var(--app-border);
+}
+
+.english-kpi-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.english-kpi-chip {
+    display: flex;
+    flex-direction: column;
+    min-width: 5.5rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: var(--app-radius-md);
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--app-border);
+}
+
+.english-kpi-value {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--app-text);
+    line-height: 1.2;
+}
+
+.english-kpi-label {
+    font-size: 0.74rem;
+    color: var(--app-text-muted);
+    margin-top: 0.1rem;
+}
+
+/* Top-Level Tabs */
+.english-tabs-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.35rem;
+    background: #f1f5f9;
+    border: 1px solid var(--app-border);
+    border-radius: 14px;
+    max-width: 100%;
+}
+
+.english-tab-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 1rem;
+    border-radius: 10px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--app-text-secondary);
+    text-decoration: none;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.english-tab-link:hover {
+    color: var(--app-text);
+    background: rgba(255, 255, 255, 0.75);
+}
+
+.english-tab-link.is-active {
+    background: var(--app-card-bg);
+    color: var(--app-primary);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.english-tab-icon {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.english-tab-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.1);
+    color: var(--app-primary);
+}
+
+.english-tab-badge.is-done {
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803d;
+}
+
+/* Badges & Labels */
+.english-soft-badge {
+    background: #f1f5f9;
+    color: var(--app-text-secondary);
+    border: 1px solid var(--app-border);
+    font-weight: 600;
+}
+
+.english-status-active {
+    background: rgba(37, 99, 235, 0.12);
+    color: var(--app-primary);
+    font-weight: 600;
+}
+
+.english-status-done {
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803d;
+    font-weight: 600;
+}
+
+.english-status-muted {
+    background: #f1f5f9;
+    color: var(--app-text-muted);
+    font-weight: 500;
+}
+
+.english-part-badge {
+    background: var(--app-primary);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.english-section-eyebrow {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--app-primary);
+}
+
+.english-char-count {
+    font-size: 0.78rem;
+    color: var(--app-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Placement Check */
+.english-question-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.english-question-card {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-bg);
+}
+
+.english-question-num {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--app-text-muted);
+}
+
+.english-option-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.english-option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--app-radius-sm);
+    border: 1px solid var(--app-border);
+    background: var(--app-card-bg);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+    font-size: 0.93rem;
+}
+
+.english-option:hover {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+.english-option:has(input:checked) {
+    border-color: var(--app-primary);
+    background: rgba(37, 99, 235, 0.08);
+    font-weight: 500;
+}
+
+.english-writing-box,
+.english-schedule-box {
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-bg);
+}
+
+/* Lesson Callouts & Feedback */
+.english-callout {
+    padding: 1rem 1.15rem;
+    border-radius: var(--app-radius-md);
+    border: 1px solid var(--app-border);
+    border-left-width: 4px;
+}
+
+.english-callout-example {
+    background: #f8fafc;
+    border-left-color: #64748b;
+}
+
+.english-callout-prompt {
+    background: #eff6ff;
+    border-color: #dbeafe;
+    border-left-color: var(--app-primary);
+}
+
+.english-callout-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--app-text-muted);
+    margin-bottom: 0.35rem;
+}
+
+.english-feedback-card {
+    padding: 1.15rem;
+    border-radius: var(--app-radius-md);
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+}
+
+.english-saved-answer {
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--app-border);
+}
+
+.english-feedback-points {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.english-feedback-item {
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-card-bg);
+    border: 1px solid var(--app-border);
+}
+
+.english-feedback-strength {
+    border-left: 3px solid #16a34a;
+}
+
+.english-feedback-improve {
+    border-left: 3px solid #d97706;
+}
+
+.english-feedback-tag {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 0.3rem;
+    color: var(--app-text-muted);
+}
+
+.english-sample-box {
+    padding: 0.85rem 1rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-card-bg);
+    border: 1px dashed var(--app-border-hover);
+}
+
+.english-notice-box {
+    padding: 0.85rem 1rem;
+    border-radius: var(--app-radius-sm);
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.english-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+/* Accordion / Details */
+.english-accordion {
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-bg);
+}
+
+.english-accordion > summary {
+    padding: 0.85rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.english-accordion > summary::-webkit-details-marker {
+    display: none;
+}
+
+.english-accordion > summary::after {
+    content: "▾";
+    color: var(--app-text-muted);
+    transition: transform 0.15s ease;
+}
+
+.english-accordion[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+.english-accordion-body {
+    padding: 0 1rem 1rem;
+}
+
+.english-nested-details > summary {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--app-primary);
+    cursor: pointer;
+}
+
+/* Sidebar Progress & History */
+.english-progress-track {
+    height: 0.6rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+
+.english-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--app-primary-gradient);
+    transition: width 0.3s ease;
+}
+
+.english-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.english-stat-tile {
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-bg);
+    border: 1px solid var(--app-border);
+    text-align: center;
+}
+
+.english-stat-text {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--app-text);
+}
+
+.english-history-list {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 20rem;
+    overflow-y: auto;
+}
+
+.english-history-link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--app-radius-sm);
+    border: 1px solid transparent;
+    text-decoration: none;
+    color: var(--app-text);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.english-history-link:hover {
+    background: var(--app-bg);
+    border-color: var(--app-border);
+}
+
+.english-history-link.is-selected {
+    background: rgba(37, 99, 235, 0.08);
+    border-color: rgba(37, 99, 235, 0.3);
+    color: var(--app-primary);
+}
+
+.english-history-title {
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.english-history-date {
+    font-size: 0.76rem;
+    color: var(--app-text-muted);
+    white-space: nowrap;
+}
+
+.english-schedule-summary {
+    padding: 0.95rem 1.15rem;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.english-schedule-summary::-webkit-details-marker {
+    display: none;
+}
+
+.english-schedule-meta {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--app-text-muted);
+}
+
+/* IELTS Speaking */
+.english-part-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.english-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+    color: var(--app-text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.english-filter-chip:hover {
+    border-color: var(--app-border-hover);
+    color: var(--app-text);
+}
+
+.english-filter-chip.is-active {
+    background: var(--app-primary);
+    border-color: var(--app-primary);
+    color: #ffffff;
+}
+
+.english-prompt-card {
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-card-bg);
+    overflow: hidden;
+}
+
+.english-prompt-summary {
+    padding: 0.95rem 1.15rem;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: var(--app-bg);
+}
+
+.english-prompt-summary::-webkit-details-marker {
+    display: none;
+}
+
+.english-prompt-title {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--app-text);
+}
+
+.english-prompt-body {
+    padding: 1.15rem;
+    border-top: 1px solid var(--app-border);
+}
+
+.english-cue-list {
+    padding-top: 0.75rem;
+    border-top: 1px dashed rgba(37, 99, 235, 0.25);
+}
+
+.english-cue-list ul {
+    padding-left: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.english-ielts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.english-ielts-metric {
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-card-bg);
+    border: 1px solid var(--app-border);
+}
+
+.english-ielts-metric dt {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--app-primary);
+    margin-bottom: 0.3rem;
+}
+
+.english-ielts-metric dd {
+    margin-bottom: 0;
+    font-size: 0.93rem;
+}
+
+/* Vocabulary Flashcard */
+.english-vocab-card {
+    max-width: 48rem;
+}
+
+.english-word-term {
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--app-primary);
+}
+
+.english-word-def {
+    font-size: 1.05rem;
+    color: var(--app-text);
+}
+
+.english-vocab-exercise {
+    padding: 1.15rem;
+    border-radius: var(--app-radius-md);
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+}
+
+.english-vocab-sentence {
+    font-size: 1.02rem;
+    font-weight: 500;
+}
+
+.english-alert {
+    padding: 0.75rem 1rem;
+    border-radius: var(--app-radius-sm);
+    font-size: 0.92rem;
+    font-weight: 500;
+}
+
+.english-alert-success {
+    background: rgba(22, 163, 74, 0.12);
+    border: 1px solid rgba(22, 163, 74, 0.3);
+    color: #15803d;
+}
+
+.english-alert-warn {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.english-empty-icon {
+    display: inline-block;
+    font-size: 2.25rem;
+    margin-bottom: 0.5rem;
+}
+
+/* Dark Theme Support */
+html[data-theme="dark"] .english-kpi-chip {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: var(--app-border);
+}
+
+html[data-theme="dark"] .english-tabs-bar {
+    background: #1e293b;
+    border-color: var(--app-border);
+}
+
+html[data-theme="dark"] .english-tab-link:hover {
+    background: rgba(51, 65, 85, 0.7);
+    color: #f8fafc;
+}
+
+html[data-theme="dark"] .english-tab-link.is-active {
+    background: #0f172a;
+    color: #93c5fd;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="dark"] .english-tab-badge,
+html[data-theme="dark"] .english-level-badge,
+html[data-theme="dark"] .english-status-active {
+    background: rgba(59, 130, 246, 0.2);
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.35);
+}
+
+html[data-theme="dark"] .english-tab-badge.is-done,
+html[data-theme="dark"] .english-status-done,
+html[data-theme="dark"] .english-alert-success {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+    border-color: rgba(34, 197, 94, 0.35);
+}
+
+html[data-theme="dark"] .english-soft-badge,
+html[data-theme="dark"] .english-status-muted,
+html[data-theme="dark"] .english-level-badge-muted {
+    background: #334155;
+    color: #cbd5e1;
+    border-color: var(--app-border);
+}
+
+html[data-theme="dark"] .english-callout-example {
+    background: rgba(15, 23, 42, 0.6);
+    border-color: var(--app-border);
+    border-left-color: #94a3b8;
+}
+
+html[data-theme="dark"] .english-callout-prompt {
+    background: rgba(30, 58, 95, 0.45);
+    border-color: #334155;
+    border-left-color: #60a5fa;
+}
+
+html[data-theme="dark"] .english-option:hover {
+    background: rgba(59, 130, 246, 0.15);
+    border-color: #60a5fa;
+}
+
+html[data-theme="dark"] .english-option:has(input:checked) {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: #60a5fa;
+}
+
+html[data-theme="dark"] .english-notice-box,
+html[data-theme="dark"] .english-alert-warn {
+    background: rgba(180, 83, 9, 0.22);
+    border-color: rgba(245, 158, 11, 0.4);
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .english-progress-track {
+    background: #334155;
+}
+
+html[data-theme="dark"] .english-word-term,
+html[data-theme="dark"] .english-ielts-metric dt,
+html[data-theme="dark"] .english-section-eyebrow {
+    color: #93c5fd;
+}
+
+html[data-theme="dark"] .english-history-link.is-selected {
+    background: rgba(59, 130, 246, 0.18);
+    border-color: rgba(96, 165, 250, 0.4);
+    color: #93c5fd;
+}
+
+/* Mobile Ergonomics */
+@media (max-width: 767.98px) {
+    .english-tabs-bar {
+        display: flex;
+        width: 100%;
+    }
+
+    .english-tab-link {
+        flex: 1 1 auto;
+        justify-content: center;
+        padding: 0.6rem 0.7rem;
+        font-size: 0.88rem;
+        min-height: 44px;
+    }
+
+    .english-kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .english-question-list,
+    .english-feedback-points,
+    .english-ielts-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .english-option {
+        min-height: 44px;
+        padding: 0.7rem 0.85rem;
+    }
+
+    .english-action-row .btn {
+        flex: 1 1 auto;
+    }
+
+    .english-filter-chip {
+        min-height: 38px;
+    }
 }
