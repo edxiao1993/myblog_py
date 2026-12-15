@@ -220,3 +220,30 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertIn('日常课程、雅思口语练习与词汇积累，一站式学习。', zh_page)
         self.assertIn('学习板块', zh_page)
         self.assertIn('全部部分', zh_page)
+        self.assertIn('约需 2 分钟', zh_page)
+
+    @patch.object(learning, 'ask_ai', return_value=None)
+    def test_everyday_calm_workspace_and_placement_wizard(self, ai):
+        placement = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn('data-placement-wizard', placement)
+        self.assertEqual(placement.count('data-wizard-step'), 8)
+        self.assertIn('data-soft-limit="900"', placement)
+
+        db.session.add(learning.Enrollment(user_id=1, level='beginner', zone='UTC', hour=3))
+        db.session.commit()
+        self.post('prepare')
+        active_page = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn('english-lesson-steps', active_page)
+        self.assertIn('1–3 short sentences is plenty.', active_page)
+        self.assertNotIn('english-retry-drawer', active_page)
+
+        lesson = learning.Lesson.query.one()
+        self.post('answer', lesson_id=str(lesson.id), answer='Hi, I am Ana.')
+        after_answer = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn('english-retry-drawer', after_answer)
+        self.assertIn('Finish lesson', after_answer)
+
+        self.post('finish', lesson_id=str(lesson.id))
+        done_today = self.client.get('/learn/english').get_data(as_text=True)
+        self.assertIn("You&#39;re all set for today", done_today)
+        self.assertIn('Try a quick word', done_today)
