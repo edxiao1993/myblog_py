@@ -3,7 +3,7 @@ import secrets
 from urllib.parse import urlsplit
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, session
 from flask_login import login_required
-from services.news_feed import SOURCE_CATEGORIES, SOURCES, load_feed, root
+from services.news_feed import BRIEFING_LIMITS, SOURCE_CATEGORIES, SOURCES, curate, load_feed, root
 from services.news_scheduler import collection_running, start_manual_collection
 from services import rss_stream
 
@@ -73,27 +73,12 @@ def index():
     feed = load_feed(current_app.config)
     source_names = {source_id: name for source_id, name, _, _ in SOURCES}
     source_names.update({source['id']: source['name'] for source in feed['sources']})
-    items = feed.get('items', [])
-    sources = feed.get('sources', [])
-
-    grouped_items = {}
-    for item in items:
-        source_id = item.get('source_id', '')
-        if source_id not in grouped_items:
-            grouped_items[source_id] = {
-                'source_id': source_id,
-                'source_name': source_names.get(source_id, source_id),
-                'category': SOURCE_CATEGORIES.get(source_id, 'other'),
-                'items': [],
-            }
-        grouped_items[source_id]['items'].append(item)
-    source_groups = list(grouped_items.values())
-
-    category_counts = {
-        'all': len(source_groups),
-        'ai': sum(1 for group in source_groups if group['category'] == 'ai'),
-        'economy': sum(1 for group in source_groups if group['category'] == 'economy'),
-    }
+    research = request.args.get('tab') == 'research'
+    feed['items'] = [item for item in curate(feed['items'])
+                     if (item['source_id'] in BRIEFING_LIMITS) != research]
+    sources = feed['sources'] = [s for s in feed['sources'] if s['id'] in SOURCE_CATEGORIES]
+    visible_sources = {item['source_id']: source_names[item['source_id']] for item in feed['items']}
+    categories = {SOURCE_CATEGORIES[source] for source in visible_sources}
     source_counts = {
         'ok': sum(1 for source in sources if source.get('status') == 'ok'),
         'empty': sum(1 for source in sources if source.get('status') == 'empty'),
@@ -103,10 +88,10 @@ def index():
     return render_template(
         'news.html',
         feed=feed,
-        source_groups=source_groups,
+        visible_sources=visible_sources,
         source_names=source_names,
         source_categories=SOURCE_CATEGORIES,
-        category_counts=category_counts,
+        categories=categories,
         source_counts=source_counts,
         news_enabled=current_app.config.get('NEWS_ENABLED', True),
         collecting=collection_running(current_app.config),

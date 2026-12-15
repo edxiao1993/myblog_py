@@ -48,10 +48,9 @@ class NewsTests(unittest.TestCase):
 
     def test_new_sources_and_native_collectors(self):
         ids = {source[0] for source in SOURCES}
-        self.assertNotIn('huxiu', ids)
-        self.assertTrue({'github', 'huggingface', 'arxiv_ai', 'arxiv_cl', 'deepmind',
-                         'sec', 'fred', 'substack', 'xueqiu', 'youzhiyouxing',
-                         'ft', 'wsj', 'bloomberg', 'yahoo', 'seekingalpha'} <= ids)
+        self.assertEqual(ids, {'36kr', 'infoq', 'openai', 'anthropic', 'deepmind',
+                               'cnfin', 'ft', 'bloomberg', 'wsj', 'github', 'huggingface',
+                               'arxiv_ai', 'arxiv_cl', 'fred', 'stcn', 'yahoo'})
         with patch('services.news_feed.fetch', return_value=b'<h2><a href="/owner/repo">repo</a></h2><a href="/not/trending">no</a>'):
             items = fetch_special('github', NOW)
         self.assertEqual(len(items), 1)
@@ -62,20 +61,28 @@ class NewsTests(unittest.TestCase):
                 'publishedAt': '2026-12-07T00:00:00Z'}}]).encode()):
             self.assertEqual(fetch_special('huggingface', NOW)[0]['summary'], 'Original abstract')
 
-    def test_empty_native_collectors_use_discovery(self):
-        for source_id in ('github', 'huggingface'):
-            with self.subTest(source=source_id), tempfile.TemporaryDirectory() as directory:
-                source = next(s for s in SOURCES if s[0] == source_id)
-                with patch('services.news_feed.SOURCES', [source]), \
-                     patch('services.news_feed.fetch_special', return_value=[]) as native, \
-                     patch('services.news_feed.fetch', return_value=RSS) as discovery:
-                    result = collect({'NEWS_DATA_DIR': directory}, NOW)
-                native.assert_called_once_with(source_id, NOW)
-                discovery.assert_called_once()
-                self.assertTrue(discovery.call_args.args[0].startswith('https://news.google.com/rss/search?'))
-                self.assertEqual(result['sources'][0]['method'], 'search')
-                self.assertEqual(result['sources'][0]['status'], 'ok')
-                self.assertEqual(result['items'][0]['source_id'], source_id)
+    def test_empty_huggingface_feed_uses_discovery(self):
+        source_id = 'huggingface'
+        with tempfile.TemporaryDirectory() as directory:
+            source = next(s for s in SOURCES if s[0] == source_id)
+            with patch('services.news_feed.SOURCES', [source]), \
+                 patch('services.news_feed.fetch_special', return_value=[]) as native, \
+                 patch('services.news_feed.fetch', return_value=RSS) as discovery:
+                result = collect({'NEWS_DATA_DIR': directory}, NOW)
+            native.assert_called_once_with(source_id, NOW)
+            discovery.assert_called_once()
+            self.assertTrue(discovery.call_args.args[0].startswith('https://news.google.com/rss/search?'))
+            self.assertEqual(result['sources'][0]['method'], 'search')
+            self.assertEqual(result['sources'][0]['status'], 'ok')
+            self.assertEqual(result['items'][0]['source_id'], source_id)
+    def test_empty_primary_feed_and_unavailable_discovery(self):
+        for source_id in ('deepmind', 'github'):
+            source = next(s for s in SOURCES if s[0] == source_id)
+            with tempfile.TemporaryDirectory() as directory, patch('services.news_feed.SOURCES', [source]), \
+                    patch('services.news_feed.fetch', side_effect=[b'<rss/>', OSError]) as fetch:
+                result = collect({'NEWS_DATA_DIR': directory}, NOW)
+                self.assertEqual(result['sources'][0]['status'], 'empty')
+                self.assertEqual(fetch.call_count, 1 if source_id == 'github' else 2)
 
     def test_google_links_are_replaced_and_cached_across_collections(self):
         wrapper = 'https://news.google.com/rss/articles/example'
@@ -132,15 +139,30 @@ class NewsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             config = {'NEWS_DATA_DIR': directory}
             def item(source, index):
-                return dict(source_id=source, title='Title', summary='', url=f'https://example.com/{source}/{index}',
+                return dict(source_id=source, title=f'{source} {index}', summary='', url=f'https://example.com/{source}/{index}',
                             published_at=NOW.isoformat(), collected_at=NOW.isoformat())
             old = [item('huxiu', 0)] + [item('openai', i) for i in range(50)] + [item('anthropic', 0)]
             atomic_json(Path(directory) / 'latest.json', dict(items=old, sources=[]))
             with patch('services.news_feed.fetch', side_effect=OSError):
                 result = collect(config, NOW)
             self.assertFalse(any(i['source_id'] == 'huxiu' for i in result['items']))
-            self.assertEqual(sum(i['source_id'] == 'openai' for i in result['items']), SOURCE_LIMIT)
+            self.assertEqual(sum(i['source_id'] == 'openai' for i in result['items']), 2)
             self.assertTrue(any(i['source_id'] == 'anthropic' for i in result['items']))
+
+    def test_briefing_quality_and_limits(self):
+        from services.news_feed import curate
+        def story(source, title, hour=8, summary=''):
+            return dict(source_id=source, title=title, url=f'https://example.org/{source}/{title}',
+                        published_at=NOW.replace(hour=hour).isoformat(), summary=summary)
+        items = [story('ft', 'Daily column'), story('wsj', 'Fed rate decision - WSJ', 7,
+                 'Fed rate decision  WSJ'), story('ft', 'Fed rate decision - Financial Times', 6),
+                 story('openai', 'Login'), story('anthropic', 'Social Media Disclosure - Anthropic'),
+                 story('github', 'Flix - GitHub - GitHub'), story('aws', 'Cloud news')]
+        result = curate(items)
+        self.assertEqual([i['title'] for i in result], ['Fed rate decision - WSJ', 'Daily column'])
+        self.assertEqual(result[0]['summary'], '')
+        full = curate([dict(story(s[0], f'{s[0]} update {n}'), kind='ranking') for s in SOURCES for n in range(5)])
+        self.assertEqual(len(full), 44)
 
     def test_slots_shared_across_workers(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -176,9 +198,9 @@ class NewsTests(unittest.TestCase):
             self.assertIn(b'News Feed', client.get('/news').data)
             self.assertEqual(client.get('/news/download').status_code, 404)
             atomic_json(Path(directory) / 'latest.json', {'updated_at': NOW.isoformat(), 'sources': [], 'items': [
-                {'source_id': 'test', 'title': '<script>alert(1)</script>', 'summary': '<img src=x>',
+                {'source_id': 'infoq', 'title': '<script>alert(1)</script>', 'summary': '<img src=x>',
                  'url': 'https://example.com', 'published_at': NOW.isoformat()},
-                {'source_id': 'test', 'title': 'Discovery', 'summary': '',
+                {'source_id': 'infoq', 'title': 'Discovery', 'summary': '',
                  'url': 'https://news.google.com/rss/articles/example', 'published_at': NOW.isoformat()}]})
             download = client.get('/news/download')
             self.assertEqual(download.status_code, 200)
@@ -218,6 +240,10 @@ class NewsTests(unittest.TestCase):
                      'url': 'https://www.openai.com/news/model', 'published_at': NOW.isoformat(), 'collected_at': NOW.isoformat()},
                     {'source_id': 'openai', 'title': 'Second OpenAI Post', 'summary': 'More',
                      'url': 'https://www.openai.com/news/second', 'published_at': NOW.isoformat(), 'collected_at': NOW.isoformat()},
+                    {'source_id': 'arxiv_ai', 'title': 'Research paper', 'url': 'https://arxiv.org/abs/1',
+                     'published_at': NOW.isoformat()},
+                    {'source_id': 'sec', 'title': 'Removed article', 'url': 'https://sec.gov/1',
+                     'published_at': NOW.isoformat()},
                     {'source_id': 'wsj', 'title': 'Markets Update', 'summary': '',
                      'url': 'https://www.wsj.com/markets', 'published_at': NOW.isoformat(), 'collected_at': NOW.isoformat()},
                 ],
@@ -227,8 +253,17 @@ class NewsTests(unittest.TestCase):
                 session['_user_id'] = '1'
                 session['_fresh'] = True
             html = client.get('/news').get_data(as_text=True)
-            self.assertEqual(html.count('data-news-item'), 2)
-            self.assertIn('2 articles', html)
+            self.assertEqual(html.count('data-news-item'), 3)
+            self.assertNotIn('Research paper', html)
+            self.assertNotIn('Removed article', html)
+            self.assertIn('Research &amp; investing', html)
+            extra = client.get('/news?tab=research').get_data(as_text=True)
+            self.assertIn('Research paper', extra)
+            self.assertNotIn('Markets Update', extra)
+            self.assertNotIn('Removed article', extra)
+            self.assertIn("Feed details", html)
+            self.assertEqual(html.count('href="https://www.wsj.com/markets"'), 1)
+            self.assertNotIn("Summary unavailable", html)
             self.assertIn('data-bs-target="#newsSourceStatusModal"', html)
             self.assertIn('id="newsSourceStatusModal"', html)
             self.assertIn('data-filter-cat="ai"', html)
@@ -242,6 +277,8 @@ class NewsTests(unittest.TestCase):
             self.assertIn('id="news-refresh-btn"', html)
             self.assertIn('Collect now', html)
             client.set_cookie('language', 'zh-CN')
+            self.assertIn('资讯详情', client.get('/news').get_data(as_text=True))
+            self.assertIn('研究与投资', client.get('/news?tab=research').get_data(as_text=True))
             self.assertIn('立即采集', client.get('/news').get_data(as_text=True))
 
     def test_manual_collection_lock_and_routes(self):

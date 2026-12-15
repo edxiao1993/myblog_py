@@ -24,25 +24,15 @@ API keys. A failed or empty direct feed falls back to discovery. Google News may
 be inaccessible in China. Source failures appear explicitly on the page; source
 access must also be tested on the actual deployment server.
 
-AI sources: 36kr (including discovery for 8点1氪), Hugging Face Daily Papers and
-leaderboard discovery, arXiv cs.AI/cs.CL, GitHub Trending, Google DeepMind, InfoQ,
-O'Reilly, AWS, OpenAI and Anthropic. Huxiu is no longer collected or retained in
-the current feed (historical daily snapshots are not rewritten).
+The main briefing includes up to two stories each from OpenAI, Anthropic,
+Google DeepMind and WSJ, and three each from 36氪, InfoQ, Bloomberg, Financial
+Times and 中国金融信息网. The maximum is 23 stories.
 
-Economy sources: STCN, CNFIN, SEC EDGAR, Yahoo Finance, FRED, Financial Times,
-Bloomberg, WSJ, Seeking Alpha, Substack Finance, 有知有行 and 雪球. Substack uses
-broad finance/economy discovery rather than an author-specific subscription list.
-SEC covers recent filings broadly, not selected companies; FRED covers releases,
-not stock prices or generated economic analysis. Paywalls are not bypassed.
-
-Native collectors are attempted for Hugging Face Daily Papers (public JSON API)
-and GitHub Trending (public daily page). GitHub results are dated *collection
-snapshots*, not repository publication dates, and are labelled accordingly.
-Leaderboard discovery finds recently indexed leaderboard pages/articles; it does
-not compute or verify model rankings. Native RSS is attempted for arXiv, DeepMind,
-SEC, Yahoo Finance, FRED, FT, WSJ and Seeking Alpha in addition to the original RSS
-sources. Set `NEWS_USER_AGENT` to a descriptive application identity with a real
-contact address for publishers such as SEC; do not put credentials in it.
+`/news?tab=research` includes up to three items each from Hugging Face Daily
+Papers, arXiv cs.AI and cs.CL, GitHub Trending, FRED, 证券时报 and Yahoo Finance.
+GitHub uses only the daily ranking page to avoid unrelated search results.
+The source status and JSON download cover both views. The download contains
+the stored snapshot, so changes to collection rules appear there after refresh.
 
 Only supplied summaries and links are stored, not full article bodies. Collection
 resolves Google News article links to publisher URLs when available and retries
@@ -51,9 +41,10 @@ Items must have a timezone-aware publication date within the last three days;
 undated, older, and future-dated articles are excluded. GitHub ranking snapshots
 are explicitly labelled with collection time instead of a publication time.
 This rolling window accommodates indexing delays; it does not guarantee the
-latest article has been indexed. Each source retains only its 3 newest entries, preventing
-high-volume sources from crowding out smaller ones. Results are deduplicated by
-source and URL and sorted by publication time (collection time for snapshots).
+latest article has been indexed. Stories are ranked by time, with a six-hour
+boost for selected AI and economic headlines and a twelve-hour penalty for
+promotions and routine stock moves. Matching links and near-identical headlines
+are deduplicated before applying publisher limits.
 Missing-title pages and generic live-stream reservation entries are rejected.
 Summaries identical to headlines are omitted rather than shown as duplicate text.
 Source failures preserve existing items within that window; daily snapshots remain

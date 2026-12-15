@@ -1,6 +1,7 @@
 """Shared file-only news collection. No model-generated or translated source text."""
 import json
 import os
+from difflib import SequenceMatcher
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -20,44 +21,80 @@ SHANGHAI = ZoneInfo('Asia/Shanghai')
 SOURCES = [
     ('36kr', '36氪', '36kr.com', 'https://www.36kr.com/feed'),
     ('huggingface', 'Hugging Face Daily Papers', 'huggingface.co/papers', None),
-    ('hf_leaderboards', 'Hugging Face Leaderboards', 'huggingface.co/spaces', None),
     ('arxiv_ai', 'arXiv cs.AI', 'arxiv.org', 'https://rss.arxiv.org/rss/cs.AI'),
     ('arxiv_cl', 'arXiv cs.CL', 'arxiv.org', 'https://rss.arxiv.org/rss/cs.CL'),
     ('github', 'GitHub Trending', 'github.com/trending', None),
     ('deepmind', 'Google DeepMind', 'deepmind.google', 'https://deepmind.google/blog/rss.xml'),
     ('infoq', 'InfoQ', 'infoq.com', 'https://feed.infoq.com/'),
-    ('oreilly', "O’Reilly Radar", 'oreilly.com', 'https://www.oreilly.com/radar/feed/index.xml'),
-    ('aws', 'AWS', 'aws.amazon.com', 'https://aws.amazon.com/blogs/aws/feed/'),
     ('openai', 'OpenAI', 'openai.com', 'https://openai.com/news/rss.xml'),
     ('anthropic', 'Anthropic', 'anthropic.com', None),
     ('stcn', '证券时报', 'stcn.com', None),
     ('cnfin', '中国金融信息网', 'cnfin.com', None),
-    ('sec', 'SEC EDGAR', 'sec.gov/Archives/edgar', 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&output=atom&count=40'),
     ('yahoo', 'Yahoo Finance', 'finance.yahoo.com', 'https://finance.yahoo.com/news/rssindex'),
     ('fred', 'FRED', 'fred.stlouisfed.org', 'https://fred.stlouisfed.org/feeds/releases.xml'),
     ('ft', 'Financial Times', 'ft.com', 'https://www.ft.com/rss/home'),
     ('bloomberg', 'Bloomberg', 'bloomberg.com', None),
     ('wsj', 'WSJ', 'wsj.com', 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain'),
-    ('seekingalpha', 'Seeking Alpha', 'seekingalpha.com', 'https://seekingalpha.com/market_currents.xml'),
-    ('substack', 'Substack Finance', 'substack.com', None),
-    ('youzhiyouxing', '有知有行', 'youzhiyouxing.cn', None),
-    ('xueqiu', '雪球', 'xueqiu.com', None),
 ]
 SOURCE_LIMIT = 3
-AI_SOURCES = {
-    '36kr', 'huggingface', 'hf_leaderboards', 'arxiv_ai', 'arxiv_cl',
-    'github', 'deepmind', 'infoq', 'oreilly', 'aws', 'openai', 'anthropic',
+BRIEFING_LIMITS = {
+    'openai': 2, 'anthropic': 2, 'deepmind': 2, '36kr': 3, 'infoq': 3,
+    'bloomberg': 3, 'ft': 3, 'cnfin': 3, 'wsj': 2,
 }
+AI_SOURCES = {'36kr', 'huggingface', 'arxiv_ai', 'arxiv_cl', 'github', 'deepmind',
+              'infoq', 'openai', 'anthropic'}
 SOURCE_CATEGORIES = {
     source_id: ('ai' if source_id in AI_SOURCES else 'economy')
     for source_id, _, _, _ in SOURCES
 }
 DISCOVERY_QUERIES = {
-    'substack': 'site:substack.com (finance OR economy OR investing OR 财经)',
     '36kr': 'site:36kr.com ("8点1氪" OR AI OR 智能体 OR 经济)',
-    'hf_leaderboards': 'site:huggingface.co/spaces leaderboard',
+    'anthropic': 'site:anthropic.com/news OR site:anthropic.com/research',
 }
+PRIORITY = re.compile(
+    r'\b(fed|inflation|tariffs?|gdp|central bank|monetary policy|launches|introducing|'
+    r'open.sources?|ai agents?|new model)\b|央行|降息|经济工作会议|大模型|智能体|发布|关税', re.I)
+LOW_PRIORITY = re.compile(r'\b(sponsored|webinar|giveaway|holiday|shares (rise|fall))\b|涨停|跌停|促销', re.I)
 
+
+def rank_time(item):
+    title = item['title']
+    hours = -12 if LOW_PRIORITY.search(title) else 6 if PRIORITY.search(title) else 0
+    return datetime.fromisoformat(item_date(item)) + timedelta(hours=hours)
+
+
+def curate(items):
+    """Apply the same reading rules to newly collected and previously cached snapshots."""
+    selected = []
+    counts = {}
+    seen = set()
+    headlines = []
+    for item in sorted(items, key=rank_time, reverse=True):
+        source = item['source_id']
+        if source not in SOURCE_CATEGORIES or counts.get(source, 0) >= BRIEFING_LIMITS.get(source, SOURCE_LIMIT):
+            continue
+        url = urlsplit(item['url'])
+        title = item['title'].strip()
+        if (re.match(r'^(login|sign in|social media disclosure|directory listing|讨论详情)(?:$| - )', title, re.I)
+                or re.search(r'/(login|signin|profiles?|authors?|discussions?)(/|$)', url.path, re.I)
+                or (source == 'github' and item.get('kind') != 'ranking')):
+            continue
+        summary = item.get('summary') or ''
+        if re.sub(r'[\s-]+', '', summary.casefold()) == re.sub(r'[\s-]+', '', title.casefold()):
+            summary = ''
+        headline = re.sub(r'\W+', '', re.sub(
+            r' - (Financial Times|WSJ|Bloomberg(?:\.com)?|Yahoo Finance|36Kr|中国金融信息网|证券时报网?)$',
+            '', title, flags=re.I).casefold())
+        key = url._replace(fragment='').geturl()
+        if key in seen or any(headline == old or (
+                len(headline) >= 24 and re.findall(r'\d+', headline) == re.findall(r'\d+', old)
+                and SequenceMatcher(None, headline, old).ratio() >= 0.92) for old in headlines):
+            continue
+        seen.add(key)
+        headlines.append(headline)
+        selected.append(dict(item, summary=summary))
+        counts[source] = counts.get(source, 0) + 1
+    return selected
 
 
 def root(config):
@@ -215,7 +252,7 @@ def collect(config, now=None, stop_event=None):
         if stop_event and stop_event.is_set():
             raise InterruptedError('News collection stopped')
         # For sources without public RSS, collect indexed headlines with source links.
-        edition = '&hl=zh-CN&gl=CN&ceid=CN:zh-Hans' if source_id in ('36kr', 'stcn', 'cnfin', 'youzhiyouxing', 'xueqiu') else '&hl=en-US&gl=US&ceid=US:en'
+        edition = '&hl=zh-CN&gl=CN&ceid=CN:zh-Hans' if source_id in ('36kr', 'stcn', 'cnfin') else '&hl=en-US&gl=US&ceid=US:en'
         discovery = 'https://news.google.com/rss/search?q=' + quote(DISCOVERY_QUERIES.get(source_id, 'site:' + domain) + ' when:3d') + edition
         status = {'id': source_id, 'name': name, 'last_success': previous.get(source_id, {}).get('last_success')}
         try:
@@ -226,11 +263,14 @@ def collect(config, now=None, stop_event=None):
                 else:
                     fresh = parse_feed(fetch(direct or discovery), source_id, now)
                     method = 'rss' if direct else 'search'
-                if not fresh and (direct or source_id in ('huggingface', 'github')):
-                    fresh = parse_feed(fetch(discovery), source_id, now)
-                    method = 'search'
+                if not fresh and (direct or source_id == 'huggingface'):
+                    try:
+                        fresh = parse_feed(fetch(discovery), source_id, now)
+                        method = 'search'
+                    except Exception:
+                        pass  # The primary feed responded successfully with no recent items.
             except Exception:
-                if not direct and source_id not in ('huggingface', 'github'):
+                if not direct and source_id != 'huggingface':
                     raise
                 fresh = parse_feed(fetch(discovery), source_id, now)
                 method = 'search'
@@ -248,9 +288,9 @@ def collect(config, now=None, stop_event=None):
         statuses.append(status)
     # Shortlist each source before making external requests, with room for duplicates.
     candidates = [
-        item for source_id in active
+        item for source_id in sorted(active)
         for item in sorted((item for item in items.values() if item['source_id'] == source_id),
-                           key=item_date, reverse=True)[:SOURCE_LIMIT * 2]
+                           key=rank_time, reverse=True)[:SOURCE_LIMIT * 2]
     ]
     resolved = {item['google_news_url']: item['url'] for item in candidates if item.get('google_news_url')}
     pending = list(dict.fromkeys(
@@ -272,11 +312,10 @@ def collect(config, now=None, stop_event=None):
             direct = item if not publisher else existing
             wrapper = item.get('google_news_url') or existing.get('google_news_url')
             source_items[item['url']] = dict(direct, google_news_url=wrapper) if wrapper else direct
-        elif len(source_items) < SOURCE_LIMIT:
+        else:
             source_items[item['url']] = item
     result = {'updated_at': now.isoformat(), 'sources': statuses,
-              'items': sorted((item for group in selected.values() for item in group.values()),
-                              key=item_date, reverse=True)}
+              'items': curate(item for group in selected.values() for item in group.values())}
     atomic_json(root(config) / (now.date().isoformat() + '.json'), result)
     atomic_json(root(config) / 'latest.json', result)
     return result

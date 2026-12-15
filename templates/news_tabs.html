@@ -1,9 +1,16 @@
 {% set is_rss = request.args.get('tab') == 'rss' %}
+{% set is_research = request.args.get('tab') == 'research' %}
 <div class="mb-4">
     <nav class="news-tabs-bar" aria-label="{{ _('News views') }}">
-        <a class="news-tab-link {{ 'is-active' if not is_rss else '' }}" href="{{ url_for('news.index') }}" {% if not is_rss %}aria-current="page"{% endif %}>
+        <a class="news-tab-link {{ 'is-active' if not is_rss and not is_research else '' }}" href="{{ url_for('news.index') }}" {% if not is_rss and not is_research %}aria-current="page"{% endif %}>
             <span>{{ _('News Feed') }}</span>
-            {% if not is_rss and feed is defined %}
+            {% if not is_rss and not is_research and feed is defined %}
+                <span class="news-tab-count">{{ feed['items']|length }}</span>
+            {% endif %}
+        </a>
+        <a class="news-tab-link {{ 'is-active' if is_research else '' }}" href="{{ url_for('news.index', tab='research') }}" {% if is_research %}aria-current="page"{% endif %}>
+            <span>{{ _('Research & investing') }}</span>
+            {% if is_research %}
                 <span class="news-tab-count">{{ feed['items']|length }}</span>
             {% endif %}
         </a>
