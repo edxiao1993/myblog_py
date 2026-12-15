@@ -34,12 +34,12 @@
 
 {% block content %}
 <div class="english-learning mx-auto my-2 my-md-3" data-english-hub data-active-tab="{{ current_tab }}">
-    <header class="hero-banner english-hero p-3 p-sm-4 mb-4 shadow-xs">
-        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+    <header class="hero-banner english-hero p-3 p-sm-4 mb-3 shadow-xs">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
             <div>
                 <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
                     <span class="english-hero-icon" aria-hidden="true">📘</span>
-                    <h1 class="h2 fw-bold mb-0">{{ _("English Practice") }}</h1>
+                    <h1 class="h3 fw-bold mb-0">{{ _("English Practice") }}</h1>
                     {% if enrollment %}
                     <span class="badge english-level-badge">{{ level_labels[enrollment.level] }}</span>
                     {% else %}
@@ -48,26 +48,6 @@
                 </div>
                 <p class="english-hero-subtitle mb-0">{{ _("Daily lessons, IELTS speaking practice, and vocabulary building in one place.") }}</p>
             </div>
-            {% if enrollment %}
-            <div class="english-kpi-strip" aria-label="{{ _('Your progress') }}">
-                <div class="english-kpi-chip">
-                    <span class="english-kpi-value">{{ days }}</span>
-                    <span class="english-kpi-label">{{ _("Days practiced") }}</span>
-                </div>
-                <div class="english-kpi-chip">
-                    <span class="english-kpi-value">{{ streak }}</span>
-                    <span class="english-kpi-label">{{ _("Current streak") }}</span>
-                </div>
-                <div class="english-kpi-chip">
-                    <span class="english-kpi-value">{{ enrollment.position }}/{{ total }}</span>
-                    <span class="english-kpi-label">{{ _("Lessons completed") }}</span>
-                </div>
-                <div class="english-kpi-chip">
-                    <span class="english-kpi-value">{{ ielts_attempts|length }}/{{ ielts_options|length }}</span>
-                    <span class="english-kpi-label">{{ _("IELTS practiced") }}</span>
-                </div>
-            </div>
-            {% endif %}
         </div>
     </header>
 
@@ -122,7 +102,7 @@
          data-english-panel="everyday"
          {% if current_tab != 'everyday' %}hidden{% endif %}>
         {% if not enrollment %}
-        <section class="card shadow-xs english-placement-card">
+        <section class="card shadow-xs english-placement-card english-focus-column mx-auto" data-placement-wizard>
             <div class="card-header d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
                 <div>
                     <h2 class="h4 mb-1">{{ _("Find your starting level") }}</h2>
@@ -131,204 +111,269 @@
                 <span class="badge english-soft-badge">{{ _("Everyday English") }}</span>
             </div>
             <div class="card-body p-3 p-sm-4">
-                <form action="{{ url_for('.place') }}" method="post">
+                <div class="english-wizard-header mb-4" data-wizard-header hidden>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <span class="english-wizard-step-label" data-wizard-label></span>
+                        <span class="small text-muted">{{ _("Takes about 2 minutes") }}</span>
+                    </div>
+                    <div class="english-progress-track" aria-hidden="true">
+                        <div class="english-progress-fill" data-wizard-bar style="width: 12.5%;"></div>
+                    </div>
+                </div>
+
+                <form action="{{ url_for('.place') }}" method="post" data-wizard-form>
                     {{ token() }}
-                    <div class="english-question-list mb-4">
+                    <div class="english-wizard-steps">
                         {% for question, q_options, correct in questions %}
                         {% set question_id = loop.index0 %}
-                        <fieldset lang="en" class="english-question-card">
-                            <div class="english-question-meta mb-2">
-                                <span class="english-question-num">{{ _("Question {number} of {total}", number=loop.index, total=questions|length) }}</span>
-                            </div>
-                            <legend class="fs-6 fw-semibold mb-3">{{ question }}</legend>
-                            <div class="english-option-group">
-                                {% for option in q_options %}
-                                <label class="english-option">
-                                    <input type="radio" class="form-check-input mt-0" name="q{{ question_id }}" value="{{ loop.index0 }}" required>
-                                    <span>{{ option }}</span>
-                                </label>
-                                {% endfor %}
-                            </div>
-                        </fieldset>
-                        {% endfor %}
-                    </div>
-
-                    <div class="english-writing-box p-3 p-sm-4 mb-4">
-                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                            <span class="english-section-eyebrow">{{ _("Writing task") }}</span>
-                            <span class="english-char-count" data-char-counter="placement-writing">0 / 1200</span>
+                        <div class="english-wizard-step mb-4" data-wizard-step data-step-type="choice">
+                            <fieldset lang="en" class="english-question-card">
+                                <div class="english-question-meta mb-2">
+                                    <span class="english-question-num">{{ _("Question {number} of {total}", number=loop.index, total=questions|length) }}</span>
+                                </div>
+                                <legend class="fs-6 fw-semibold mb-3">{{ question }}</legend>
+                                <div class="english-option-group">
+                                    {% for option in q_options %}
+                                    <label class="english-option">
+                                        <input type="radio" class="form-check-input mt-0" name="q{{ question_id }}" value="{{ loop.index0 }}" required>
+                                        <span>{{ option }}</span>
+                                    </label>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
                         </div>
-                        <label for="placement-writing" class="form-label fw-semibold mb-2" lang="en">{{ writing_prompt }}</label>
-                        <textarea id="placement-writing" name="writing" class="form-control" rows="4" maxlength="1200"
-                                  data-count-target="placement-writing"
-                                  placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+                        {% endfor %}
+
+                        <div class="english-wizard-step mb-4" data-wizard-step data-step-type="writing">
+                            <div class="english-writing-box p-3 p-sm-4">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="english-section-eyebrow">{{ _("Writing task") }}</span>
+                                    <span class="english-char-count" data-char-counter="placement-writing" hidden>0 / 1200</span>
+                                </div>
+                                <label for="placement-writing" class="form-label fw-semibold mb-2" lang="en">{{ writing_prompt }}</label>
+                                <p class="english-gentle-hint mb-2">{{ _("1–3 short sentences is plenty. Mistakes are part of practice.") }}</p>
+                                <textarea id="placement-writing" name="writing" class="form-control" rows="3" maxlength="1200"
+                                          data-count-target="placement-writing" data-soft-limit="900"
+                                          placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+                            </div>
+                        </div>
+
+                        <div class="english-wizard-step mb-4" data-wizard-step data-step-type="schedule">
+                            <div class="english-schedule-box p-3 p-sm-4">
+                                <h3 class="h6 mb-1">{{ _("Lesson schedule") }}</h3>
+                                <p class="english-gentle-hint mb-3">{{ _("We detected your time zone automatically — you can adjust it anytime.") }}</p>
+                                {{ schedule('', 3) }}
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="english-schedule-box p-3 mb-4">
-                        <h3 class="h6 mb-3">{{ _("Lesson schedule") }}</h3>
-                        {{ schedule('', 3) }}
-                    </div>
+                    <p class="english-wizard-error small mb-3" data-wizard-error role="alert" hidden></p>
 
-                    <button class="btn btn-primary px-4">{{ _("Find my level") }}</button>
+                    <div class="english-wizard-footer d-flex align-items-center justify-content-between gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-wizard-prev hidden>{{ _("Back") }}</button>
+                        <div class="ms-auto d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-primary px-4" data-wizard-next hidden>{{ _("Next") }}</button>
+                            <button type="submit" class="btn btn-primary px-4" data-wizard-submit>{{ _("Find my level") }}</button>
+                        </div>
+                    </div>
                 </form>
             </div>
         </section>
         {% else %}
-        <div class="row g-4 align-items-start">
-            <div class="col-lg-8">
-                <section class="card shadow-xs english-lesson-card">
-                    <div class="card-body p-3 p-sm-4">
-                        {% if lesson %}
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                            <span class="badge {{ 'english-status-done' if lesson.completed_date else 'english-status-active' }}">
-                                {{ _("Completed lesson") if lesson.completed_date else _("Your next lesson") }}
-                            </span>
-                            {% if lesson.completed_date %}
-                            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('.page') }}">{{ _("Back to practice") }}</a>
-                            {% endif %}
-                        </div>
-
-                        <h2 class="h3 fw-bold mb-4" lang="en">{{ lesson.content.objective }}</h2>
-
-                        <div class="english-callout english-callout-example mb-3">
-                            <h3 class="english-callout-label">{{ _("Example") }}</h3>
-                            <p class="mb-0" lang="en">{{ lesson.content.example }}</p>
-                        </div>
-
-                        <div class="english-callout english-callout-prompt mb-4">
-                            <h3 class="english-callout-label">{{ _("Your turn") }}</h3>
-                            <p class="mb-0" lang="en">{{ lesson.content.prompt }}</p>
-                        </div>
-
-                        {% if attempt %}
-                        <div class="english-feedback-card mb-4">
-                            <div class="english-saved-answer mb-3">
-                                <h3 class="english-callout-label">{{ _("Your saved answer") }}</h3>
-                                <p lang="en" class="english-answer mb-0">{{ attempt.answer }}</p>
-                            </div>
-                            {% if attempt.feedback %}
-                            <h3 class="h6 fw-semibold mb-3">{{ _("Feedback") }}</h3>
-                            <div class="english-feedback-points mb-3">
-                                <div class="english-feedback-item english-feedback-strength">
-                                    <span class="english-feedback-tag">{{ _("Strength") }}</span>
-                                    <p class="mb-0" lang="en">{{ attempt.feedback.strength }}</p>
-                                </div>
-                                <div class="english-feedback-item english-feedback-improve">
-                                    <span class="english-feedback-tag">{{ _("To improve") }}</span>
-                                    <p class="mb-0" lang="en">{{ attempt.feedback.improvement }}</p>
-                                </div>
-                            </div>
-                            <div class="english-sample-box">
-                                <h3 class="english-callout-label">{{ _("Sample reply") }}</h3>
-                                <p class="mb-0 english-answer" lang="en">{{ attempt.feedback.sample }}</p>
-                            </div>
-                            {% else %}
-                            <div class="english-notice-box">
-                                <p class="mb-2">{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
-                                <form method="post" action="{{ url_for('.feedback') }}">
-                                    {{ token() }}
-                                    <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
-                                    <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
-                                    <button class="btn btn-sm btn-outline-secondary">{{ _("Retry feedback") }}</button>
-                                </form>
-                            </div>
-                            {% endif %}
-                        </div>
+        <div class="english-focus-column mx-auto d-flex flex-column gap-3">
+            <section class="card shadow-xs english-lesson-card">
+                <div class="card-body p-3 p-sm-4">
+                    {% if lesson %}
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <span class="badge {{ 'english-status-done' if lesson.completed_date else 'english-status-active' }}">
+                            {{ _("Completed lesson") if lesson.completed_date else _("Your next lesson") }}
+                        </span>
+                        {% if lesson.completed_date %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('.page') }}">{{ _("Back to practice") }}</a>
+                        {% else %}
+                        <ol class="english-lesson-steps mb-0" aria-label="{{ _('Lesson steps') }}">
+                            <li class="english-lesson-step is-done">
+                                <span class="english-step-dot">1</span>
+                                <span>{{ _("Read") }}</span>
+                            </li>
+                            <li class="english-lesson-step {{ 'is-done' if attempt else 'is-current' }}">
+                                <span class="english-step-dot">2</span>
+                                <span>{{ _("Reply") }}</span>
+                            </li>
+                            <li class="english-lesson-step {{ 'is-current' if attempt else '' }}">
+                                <span class="english-step-dot">3</span>
+                                <span>{{ _("Review") }}</span>
+                            </li>
+                        </ol>
                         {% endif %}
+                    </div>
 
-                        {% if not lesson.completed_date %}
-                        <form action="{{ url_for('.answer') }}" method="post" class="english-reply-form">
-                            {{ token() }}
-                            <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
-                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                <label class="form-label fw-semibold mb-0" for="practice-answer">{{ _("Try another reply") if attempt else _("Your reply") }}</label>
-                                <span class="english-char-count" data-char-counter="practice-answer">0 / 1200</span>
-                            </div>
-                            <textarea id="practice-answer" class="form-control mb-3" name="answer" rows="4" maxlength="1200"
-                                      data-count-target="practice-answer"
-                                      placeholder="{{ _('Write your reply in English…') }}" required></textarea>
-                            <div class="english-action-row">
-                                <button class="btn {{ 'btn-outline-secondary' if attempt else 'btn-primary' }}">{{ _("Check my answer") }}</button>
-                                {% if attempt %}
-                                <button type="submit" form="english-finish-form" class="btn btn-primary">{{ _("Finish lesson") }}</button>
-                                {% endif %}
-                            </div>
-                        </form>
-                        {% if attempt %}
-                        <form id="english-finish-form" action="{{ url_for('.finish') }}" method="post" class="d-none">
-                            {{ token() }}
-                            <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
-                        </form>
-                        {% endif %}
+                    <h2 class="h3 fw-bold mb-3" lang="en">{{ lesson.content.objective }}</h2>
 
-                        {% if lesson.content.review %}
-                        <details class="english-accordion mt-4">
-                            <summary>{{ _("Review the previous lesson") }}</summary>
-                            <div class="english-accordion-body">
-                                <p class="mb-2" lang="en">{{ lesson.content.review.prompt }}</p>
-                                <details class="english-nested-details">
-                                    <summary>{{ _("Show example reply") }}</summary>
-                                    <p class="mt-2 mb-0" lang="en">{{ lesson.content.review.example }}</p>
-                                </details>
-                            </div>
-                        </details>
-                        {% endif %}
-                        {% endif %}
+                    <div class="english-callout english-callout-example mb-3">
+                        <h3 class="english-callout-label">{{ _("Example") }}</h3>
+                        <p class="mb-0" lang="en">{{ lesson.content.example }}</p>
+                    </div>
 
-                        {% elif enrollment.position == total %}
-                        <div class="english-empty-state text-center py-4">
-                            <span class="english-empty-icon" aria-hidden="true">🎉</span>
-                            <h2 class="h4 mb-2">{{ _("Course complete") }}</h2>
-                            <p class="text-muted mb-0">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</p>
+                    <div class="english-callout english-callout-prompt mb-4">
+                        <h3 class="english-callout-label">{{ _("Your turn") }}</h3>
+                        <p class="mb-0" lang="en">{{ lesson.content.prompt }}</p>
+                    </div>
+
+                    {% if attempt %}
+                    <div class="english-feedback-card mb-4">
+                        <div class="english-saved-answer mb-3">
+                            <h3 class="english-callout-label">{{ _("Your saved answer") }}</h3>
+                            <p lang="en" class="english-answer mb-0">{{ attempt.answer }}</p>
+                        </div>
+                        {% if attempt.feedback %}
+                        <h3 class="h6 fw-semibold mb-3">{{ _("Feedback") }}</h3>
+                        <div class="english-feedback-points mb-3">
+                            <div class="english-feedback-item english-feedback-strength">
+                                <span class="english-feedback-tag">{{ _("Strength") }}</span>
+                                <p class="mb-0" lang="en">{{ attempt.feedback.strength }}</p>
+                            </div>
+                            <div class="english-feedback-item english-feedback-improve">
+                                <span class="english-feedback-tag">{{ _("To improve") }}</span>
+                                <p class="mb-0" lang="en">{{ attempt.feedback.improvement }}</p>
+                            </div>
+                        </div>
+                        <div class="english-sample-box">
+                            <h3 class="english-callout-label">{{ _("Sample reply") }}</h3>
+                            <p class="mb-0 english-answer" lang="en">{{ attempt.feedback.sample }}</p>
                         </div>
                         {% else %}
-                        <div class="english-empty-state py-3">
-                            <span class="badge english-status-active mb-2">{{ _("Everyday English") }}</span>
-                            <h2 class="h4 mb-2">{{ _("Your next lesson") }}</h2>
-                            {% if history %}
-                            <p class="text-muted mb-3">{{ _("New lessons are prepared daily at {time} ({zone}).", time='%02d:00'|format(enrollment.hour), zone=enrollment.zone) }}</p>
-                            {% endif %}
-                            <form method="post" action="{{ url_for('.prepare') }}">
+                        <div class="english-notice-box">
+                            <p class="mb-2">{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
+                            <form method="post" action="{{ url_for('.feedback') }}">
                                 {{ token() }}
-                                <button class="btn btn-primary">{{ _("Check for a new lesson") if history else _("Start your first lesson") }}</button>
+                                <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+                                <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
+                                <button class="btn btn-sm btn-outline-secondary">{{ _("Retry feedback") }}</button>
                             </form>
                         </div>
                         {% endif %}
                     </div>
-                </section>
-            </div>
+                    {% endif %}
 
-            <aside class="col-lg-4 d-flex flex-column gap-3">
-                <section class="card shadow-xs">
-                    <div class="card-body p-3 p-sm-4">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <h2 class="h5 mb-0">{{ _("Your progress") }}</h2>
-                            <span class="badge english-soft-badge">{{ level_labels[enrollment.level] }}</span>
+                    {% if not lesson.completed_date %}
+                    {% if attempt %}
+                    <div class="english-post-feedback-actions">
+                        <form id="english-finish-form" action="{{ url_for('.finish') }}" method="post">
+                            {{ token() }}
+                            <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+                            <button class="btn btn-primary px-4">{{ _("Finish lesson") }}</button>
+                        </form>
+                        <details class="english-retry-drawer">
+                            <summary class="btn btn-outline-secondary">{{ _("Try another reply") }}</summary>
+                            <form action="{{ url_for('.answer') }}" method="post" class="english-reply-form mt-3 pt-3 border-top">
+                                {{ token() }}
+                                <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    <label class="form-label fw-semibold mb-0" for="practice-answer">{{ _("Try another reply") }}</label>
+                                    <span class="english-char-count" data-char-counter="practice-answer" hidden>0 / 1200</span>
+                                </div>
+                                <p class="english-gentle-hint mb-2">{{ _("1–3 short sentences is plenty. Mistakes are part of practice.") }}</p>
+                                <textarea id="practice-answer" class="form-control mb-3" name="answer" rows="3" maxlength="1200"
+                                          data-count-target="practice-answer" data-soft-limit="900"
+                                          placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+                                <button class="btn btn-outline-primary">{{ _("Check my answer") }}</button>
+                            </form>
+                        </details>
+                    </div>
+                    {% else %}
+                    <form action="{{ url_for('.answer') }}" method="post" class="english-reply-form">
+                        {{ token() }}
+                        <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <label class="form-label fw-semibold mb-0" for="practice-answer">{{ _("Your reply") }}</label>
+                            <span class="english-char-count" data-char-counter="practice-answer" hidden>0 / 1200</span>
                         </div>
-                        {% set pct = ((enrollment.position * 100) // total) if total else 0 %}
-                        <div class="english-progress-track mb-2" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ _('Course progress') }}">
-                            <div class="english-progress-fill" style="width: {{ pct }}%;"></div>
+                        <p class="english-gentle-hint mb-2">{{ _("1–3 short sentences is plenty. Mistakes are part of practice.") }}</p>
+                        <textarea id="practice-answer" class="form-control mb-3" name="answer" rows="3" maxlength="1200"
+                                  data-count-target="practice-answer" data-soft-limit="900"
+                                  placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+                        <button class="btn btn-primary px-4">{{ _("Check my answer") }}</button>
+                    </form>
+                    {% endif %}
+
+                    {% if lesson.content.review %}
+                    <details class="english-accordion mt-4">
+                        <summary>{{ _("Review the previous lesson") }}</summary>
+                        <div class="english-accordion-body">
+                            <p class="mb-2" lang="en">{{ lesson.content.review.prompt }}</p>
+                            <details class="english-nested-details">
+                                <summary>{{ _("Show example reply") }}</summary>
+                                <p class="mt-2 mb-0" lang="en">{{ lesson.content.review.example }}</p>
+                            </details>
                         </div>
-                        <p class="small text-muted mb-3">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</p>
-                        <div class="english-stat-grid">
-                            <div class="english-stat-tile">
-                                <span class="english-stat-text">{{ _("{count} days practiced", count=days) if days != 1 else _("1 day practiced") }}</span>
-                            </div>
-                            <div class="english-stat-tile">
-                                <span class="english-stat-text">{{ _("{count}-day streak", count=streak) }}</span>
-                            </div>
+                    </details>
+                    {% endif %}
+                    {% endif %}
+
+                    {% elif enrollment.position == total %}
+                    <div class="english-empty-state text-center py-4">
+                        <span class="english-empty-icon" aria-hidden="true">🎉</span>
+                        <h2 class="h4 mb-2">{{ _("Course complete") }}</h2>
+                        <p class="text-muted mb-3">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a class="btn btn-outline-primary btn-sm" href="{{ url_for('.page', tab='vocabulary') }}" data-switch-tab="vocabulary">{{ _("Learn a New Word") }}</a>
+                            <a class="btn btn-outline-secondary btn-sm" href="{{ ielts_url }}" data-switch-tab="ielts">{{ _("IELTS Speaking") }}</a>
                         </div>
                     </div>
-                </section>
-
-                {% set completed_history = history|selectattr('completed_date')|list %}
-                {% if completed_history %}
-                <section class="card shadow-xs">
-                    <div class="card-body p-3 p-sm-4">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <h2 class="h5 mb-0">{{ _("Past lessons") }}</h2>
-                            <span class="english-tab-badge">{{ completed_history|length }}</span>
+                    {% else %}
+                    <div class="english-empty-state py-3">
+                        {% if history %}
+                        <span class="english-empty-icon" aria-hidden="true">🌿</span>
+                        <h2 class="h4 mb-2">{{ _("You're all set for today") }}</h2>
+                        <p class="text-muted mb-3">{{ _("New lessons are prepared daily at {time} ({zone}).", time='%02d:00'|format(enrollment.hour), zone=enrollment.zone) }}</p>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <form method="post" action="{{ url_for('.prepare') }}">
+                                {{ token() }}
+                                <button class="btn btn-outline-secondary">{{ _("Check for a new lesson") }}</button>
+                            </form>
+                            <a class="btn btn-outline-primary" href="{{ url_for('.page', tab='vocabulary') }}" data-switch-tab="vocabulary">{{ _("Try a quick word") }}</a>
                         </div>
+                        {% else %}
+                        <span class="badge english-status-active mb-2">{{ _("Everyday English") }}</span>
+                        <h2 class="h4 mb-2">{{ _("Your next lesson") }}</h2>
+                        <p class="text-muted mb-3">{{ _("Short, practical replies — about 3 minutes a day.") }}</p>
+                        <form method="post" action="{{ url_for('.prepare') }}">
+                            {{ token() }}
+                            <button class="btn btn-primary px-4">{{ _("Start your first lesson") }}</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="card shadow-xs english-progress-bar-card">
+                <div class="card-body p-3 px-sm-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="h6 fw-semibold mb-0">{{ _("Your progress") }}</h2>
+                            <span class="english-progress-pill">{{ _("{count} days practiced", count=days) if days != 1 else _("1 day practiced") }}</span>
+                            <span class="english-progress-pill">{{ _("{count}-day streak", count=streak) }}</span>
+                        </div>
+                        <span class="small text-muted">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</span>
+                    </div>
+                    {% set pct = ((enrollment.position * 100) // total) if total else 0 %}
+                    <div class="english-progress-track" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ _('Course progress') }}">
+                        <div class="english-progress-fill" style="width: {{ pct }}%;"></div>
+                    </div>
+                </div>
+            </section>
+
+            {% set completed_history = history|selectattr('completed_date')|list %}
+            <div class="english-secondary-drawers d-flex flex-column gap-2">
+                {% if completed_history %}
+                <details class="card shadow-xs english-drawer-card">
+                    <summary class="english-schedule-summary">
+                        <span>{{ _("Past lessons") }}</span>
+                        <span class="english-tab-badge">{{ completed_history|length }}</span>
+                    </summary>
+                    <div class="px-3 pb-3">
                         <ul class="english-history-list mb-0">
                             {% for item in completed_history %}
                             <li>
@@ -341,10 +386,10 @@
                             {% endfor %}
                         </ul>
                     </div>
-                </section>
+                </details>
                 {% endif %}
 
-                <details class="card shadow-xs english-schedule-card">
+                <details class="card shadow-xs english-drawer-card">
                     <summary class="english-schedule-summary">
                         <span>{{ _("Lesson schedule") }}</span>
                         <span class="english-schedule-meta">{{ '%02d:00'|format(enrollment.hour) }} · {{ enrollment.zone }}</span>
@@ -352,10 +397,10 @@
                     <form class="p-3 pt-0" action="{{ url_for('.change_schedule') }}" method="post">
                         {{ token() }}
                         {{ schedule(enrollment.zone, enrollment.hour) }}
-                        <button class="btn btn-outline-secondary btn-sm w-100">{{ _("Save schedule") }}</button>
+                        <button class="btn btn-outline-secondary btn-sm">{{ _("Save schedule") }}</button>
                     </form>
                 </details>
-            </aside>
+            </div>
         </div>
         {% endif %}
     </div>

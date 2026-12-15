@@ -99,16 +99,154 @@ if (hub) {
         });
     }
 
+    const t = (key, params) => {
+        if (window.AppI18n && typeof window.AppI18n.t === "function") {
+            return window.AppI18n.t(key, params);
+        }
+        return key.replace(/\{(\w+)\}/g, (_, name) => (params && name in params ? String(params[name]) : `{${name}}`));
+    };
+
     for (const textarea of hub.querySelectorAll("[data-count-target]")) {
         const counter = hub.querySelector(`[data-char-counter="${textarea.dataset.countTarget}"]`);
         if (!counter) {
             continue;
         }
         const max = textarea.getAttribute("maxlength") || "";
+        const softLimit = Number(textarea.dataset.softLimit || 0);
         const update = () => {
-            counter.textContent = `${textarea.value.length} / ${max}`;
+            const len = textarea.value.length;
+            counter.textContent = `${len} / ${max}`;
+            if (softLimit > 0) {
+                counter.hidden = len < softLimit;
+            }
         };
         textarea.addEventListener("input", update);
         update();
+    }
+
+    const wizard = hub.querySelector("[data-placement-wizard]");
+    if (wizard) {
+        const steps = Array.from(wizard.querySelectorAll("[data-wizard-step]"));
+        const header = wizard.querySelector("[data-wizard-header]");
+        const label = wizard.querySelector("[data-wizard-label]");
+        const bar = wizard.querySelector("[data-wizard-bar]");
+        const errorBox = wizard.querySelector("[data-wizard-error]");
+        const prevBtn = wizard.querySelector("[data-wizard-prev]");
+        const nextBtn = wizard.querySelector("[data-wizard-next]");
+        const submitBtn = wizard.querySelector("[data-wizard-submit]");
+        const form = wizard.querySelector("[data-wizard-form]");
+
+        if (steps.length > 1 && prevBtn && nextBtn && submitBtn && form) {
+            let current = 0;
+
+            const clearError = () => {
+                if (errorBox) {
+                    errorBox.textContent = "";
+                    errorBox.hidden = true;
+                }
+            };
+
+            const showError = (message) => {
+                if (errorBox) {
+                    errorBox.textContent = message;
+                    errorBox.hidden = false;
+                }
+            };
+
+            const validateStep = (index) => {
+                const step = steps[index];
+                const type = step.dataset.stepType;
+                if (type === "choice") {
+                    const checked = step.querySelector('input[type="radio"]:checked');
+                    if (!checked) {
+                        showError(t("Please choose an option to continue."));
+                        return false;
+                    }
+                } else if (type === "writing") {
+                    const textarea = step.querySelector("textarea");
+                    if (!textarea || !textarea.value.trim()) {
+                        showError(t("Please write a short reply before continuing."));
+                        if (textarea) {
+                            textarea.focus();
+                        }
+                        return false;
+                    }
+                } else if (type === "schedule") {
+                    const zone = step.querySelector('input[name="zone"]');
+                    if (!zone || !zone.value.trim()) {
+                        showError(t("Please enter a time zone."));
+                        if (zone) {
+                            zone.focus();
+                        }
+                        return false;
+                    }
+                }
+                clearError();
+                return true;
+            };
+
+            const renderStep = (index) => {
+                current = index;
+                for (let i = 0; i < steps.length; i += 1) {
+                    steps[i].hidden = i !== current;
+                }
+                const isFirst = current === 0;
+                const isLast = current === steps.length - 1;
+                prevBtn.hidden = isFirst;
+                nextBtn.hidden = isLast;
+                submitBtn.hidden = !isLast;
+                if (header) {
+                    header.hidden = false;
+                }
+                if (label) {
+                    label.textContent = t("Step {current} of {total}", {
+                        current: current + 1,
+                        total: steps.length,
+                    });
+                }
+                if (bar) {
+                    bar.style.width = `${Math.round(((current + 1) / steps.length) * 100)}%`;
+                }
+                clearError();
+            };
+
+            prevBtn.addEventListener("click", () => {
+                if (current > 0) {
+                    renderStep(current - 1);
+                }
+            });
+
+            nextBtn.addEventListener("click", () => {
+                if (validateStep(current) && current < steps.length - 1) {
+                    renderStep(current + 1);
+                }
+            });
+
+            form.addEventListener("change", clearError);
+            form.addEventListener("input", clearError);
+
+            form.addEventListener("keydown", (event) => {
+                const tag = event.target && event.target.tagName;
+                if (event.key === "Enter" && tag && tag !== "TEXTAREA" && tag !== "BUTTON" && tag !== "A" && current < steps.length - 1) {
+                    event.preventDefault();
+                    if (validateStep(current)) {
+                        renderStep(current + 1);
+                    }
+                }
+            });
+
+            form.addEventListener("submit", (event) => {
+                for (let i = 0; i < steps.length; i += 1) {
+                    if (!validateStep(i)) {
+                        event.preventDefault();
+                        renderStep(i);
+                        validateStep(i);
+                        return;
+                    }
+                }
+            });
+
+            renderStep(0);
+        }
     }
 }

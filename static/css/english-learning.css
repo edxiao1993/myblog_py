@@ -4,6 +4,15 @@
     overflow-wrap: anywhere;
 }
 
+.english-focus-column {
+    max-width: 48rem;
+}
+
+.english-gentle-hint {
+    font-size: 0.85rem;
+    color: var(--app-text-muted);
+}
+
 .english-answer {
     white-space: pre-wrap;
 }
@@ -163,18 +172,110 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Placement Check */
-.english-question-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+/* Placement Check & Stepped Wizard */
+.english-wizard-step-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--app-primary);
+}
+
+.english-wizard-error {
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--app-radius-sm);
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-weight: 500;
 }
 
 .english-question-card {
-    padding: 1rem 1.1rem;
+    padding: 1.1rem 1.2rem;
     border: 1px solid var(--app-border);
     border-radius: var(--app-radius-md);
     background: var(--app-bg);
+}
+
+/* Lesson Steps & Post-Feedback Actions */
+.english-lesson-steps {
+    list-style: none;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.english-lesson-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--app-text-muted);
+}
+
+.english-step-dot {
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    background: #e2e8f0;
+    color: var(--app-text-secondary);
+}
+
+.english-lesson-step.is-current {
+    color: var(--app-primary);
+}
+
+.english-lesson-step.is-current .english-step-dot {
+    background: var(--app-primary);
+    color: #ffffff;
+}
+
+.english-lesson-step.is-done {
+    color: #15803d;
+}
+
+.english-lesson-step.is-done .english-step-dot {
+    background: rgba(22, 163, 74, 0.16);
+    color: #15803d;
+}
+
+.english-post-feedback-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.english-retry-drawer {
+    flex: 1 1 auto;
+}
+
+.english-retry-drawer > summary {
+    list-style: none;
+}
+
+.english-retry-drawer > summary::-webkit-details-marker {
+    display: none;
+}
+
+.english-retry-drawer[open] {
+    flex-basis: 100%;
+}
+
+.english-progress-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: var(--app-bg);
+    border: 1px solid var(--app-border);
+    color: var(--app-text-secondary);
 }
 
 .english-question-num {
@@ -705,6 +806,37 @@ html[data-theme="dark"] .english-history-link.is-selected {
     color: #93c5fd;
 }
 
+html[data-theme="dark"] .english-wizard-step-label,
+html[data-theme="dark"] .english-lesson-step.is-current {
+    color: #93c5fd;
+}
+
+html[data-theme="dark"] .english-step-dot {
+    background: #334155;
+    color: #cbd5e1;
+}
+
+html[data-theme="dark"] .english-lesson-step.is-done {
+    color: #86efac;
+}
+
+html[data-theme="dark"] .english-lesson-step.is-done .english-step-dot {
+    background: rgba(34, 197, 94, 0.2);
+    color: #86efac;
+}
+
+html[data-theme="dark"] .english-wizard-error {
+    background: rgba(185, 28, 28, 0.22);
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #fca5a5;
+}
+
+html[data-theme="dark"] .english-progress-pill {
+    background: #0f172a;
+    border-color: var(--app-border);
+    color: #cbd5e1;
+}
+
 /* Mobile Ergonomics */
 @media (max-width: 767.98px) {
     .english-tabs-bar {
@@ -726,10 +858,16 @@ html[data-theme="dark"] .english-history-link.is-selected {
         width: 100%;
     }
 
-    .english-question-list,
     .english-feedback-points,
     .english-ielts-grid {
         grid-template-columns: 1fr;
+    }
+
+    .english-post-feedback-actions > form,
+    .english-post-feedback-actions > form .btn,
+    .english-retry-drawer,
+    .english-retry-drawer > summary {
+        width: 100%;
     }
 
     .english-option {
