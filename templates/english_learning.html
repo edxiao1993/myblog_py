@@ -8,6 +8,7 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/english-learning.css') }}">
 <script src="{{ url_for('static', filename='js/english-learning.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/ielts-reading.js') }}" defer></script>
 {% endblock %}
 
 {% macro token() %}
@@ -46,7 +47,7 @@
                     <span class="badge english-level-badge english-level-badge-muted">{{ _("Placement check") }}</span>
                     {% endif %}
                 </div>
-                <p class="english-hero-subtitle mb-0">{{ _("Daily lessons, IELTS speaking practice, and vocabulary building in one place.") }}</p>
+                <p class="english-hero-subtitle mb-0">{{ _("Daily lessons, IELTS speaking and reading, and vocabulary building in one place.") }}</p>
             </div>
         </div>
     </header>
@@ -74,7 +75,7 @@
                aria-controls="english-panel-ielts"
                aria-selected="{{ 'true' if current_tab == 'ielts' else 'false' }}">
                 <span class="english-tab-icon" aria-hidden="true">🎙️</span>
-                <span>{{ _("IELTS Speaking") }}</span>
+                <span>{{ _("IELTS") }}</span>
                 {% if ielts_options %}
                 <span class="english-tab-badge">{{ ielts_attempts|length }}/{{ ielts_options|length }}</span>
                 {% endif %}
@@ -318,7 +319,7 @@
                         <p class="text-muted mb-3">{{ _("{done} of {total} lessons completed", done=enrollment.position, total=total) }}</p>
                         <div class="d-flex flex-wrap justify-content-center gap-2">
                             <a class="btn btn-outline-primary btn-sm" href="{{ url_for('.page', tab='vocabulary') }}" data-switch-tab="vocabulary">{{ _("Learn a New Word") }}</a>
-                            <a class="btn btn-outline-secondary btn-sm" href="{{ ielts_url }}" data-switch-tab="ielts">{{ _("IELTS Speaking") }}</a>
+                            <a class="btn btn-outline-secondary btn-sm" href="{{ ielts_url }}" data-switch-tab="ielts">{{ _("IELTS") }}</a>
                         </div>
                     </div>
                     {% else %}

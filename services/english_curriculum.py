@@ -137,12 +137,6 @@ IELTS_PROMPTS = {
         'What public place near your home do you visit most often, and what do you usually do there?',
         (),
     ),
-    'public-space-cue-card': (
-        2, 'A public place you enjoy',
-        'Describe a public place in your town that you enjoy visiting.',
-        ('Say where it is.', 'Describe what you do there.',
-         'Talk about a visit you remember.', 'Explain why you like spending time there.'),
-    ),
     'public-space-discussion': (
         3, 'Public spaces and cities',
         'How should growing cities decide which public spaces to build or improve?',
@@ -152,12 +146,6 @@ IELTS_PROMPTS = {
         1, 'Learning new skills',
         'What skill would you like to learn, and how would you get started?',
         (),
-    ),
-    'skills-cue-card': (
-        2, 'A skill you learned',
-        'Describe a useful skill you learned outside school or work.',
-        ('Say what the skill was.', 'Explain how you learned it.',
-         'Describe something you found difficult.', 'Explain when you use it now.'),
     ),
     'skills-discussion': (
         3, 'How adults learn',

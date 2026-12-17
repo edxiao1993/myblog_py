@@ -6,7 +6,9 @@ from flask_login import current_user, login_required
 from sqlalchemy import func, select
 
 from database import db
-from services import english_learning as learning
+from models.english_learning import IeltsTest
+from services import english_learning as learning, ielts_tests
+from services.ielts_reading import reading_test
 from utils.i18n import translate
 
 bp = Blueprint('english_learning', __name__, url_prefix='/learn/english')
@@ -21,25 +23,51 @@ def protect():
             abort(400, translate('Reload the page and try again.'))
 
 
-def _render_hub(active_tab='everyday', prompt_key=None):
-    session.setdefault('english_csrf', secrets.token_hex(32))
-    user_id = current_user.id
-    enrollment = db.session.get(learning.Enrollment, user_id)
+def _owned_test(test_id):
+    if test_id == 0:
+        return None
+    if not test_id or not 0 < test_id <= 2147483647:
+        abort(404)
+    return IeltsTest.query.filter_by(user_id=current_user.id, id=test_id).filter(
+        IeltsTest.content.isnot(None)).first_or_404()
 
-    options = learning.IELTS_PROMPTS
+
+def _prompt_test(key):
+    if key in learning.IELTS_PROMPTS:
+        return None
+    parts = (key or '').split('-')
+    if len(parts) != 3 or parts[0] != 'test' or len(parts[1]) > 10 or not parts[1].isdecimal():
+        abort(404)
+    test = _owned_test(int(parts[1]))
+    if key not in ielts_tests.prompts(test):
+        abort(404)
+    return test
+
+
+def _ielts_context(test, prompt_key=None):
+    user_id = current_user.id
+    options = ielts_tests.prompts(test)
     ielts_attempt = learning.IeltsAttempt
     latest_ids = (select(func.max(ielts_attempt.id)).where(ielts_attempt.user_id == user_id,
                                                            ielts_attempt.prompt_key.in_(options))
                   .group_by(ielts_attempt.prompt_key))
     attempts = {row.prompt_key: row for row in ielts_attempt.query.filter(ielts_attempt.id.in_(latest_ids))}
 
+    sections, score = reading_test(passages=ielts_tests.passages(test))
+    return dict(sections=sections, score=score, test_id=test.id if test else 0,
+                options=options, attempts=attempts, prompt_key=prompt_key)
+
+
+def _render_hub(active_tab='everyday', prompt_key=None):
+    session.setdefault('english_csrf', secrets.token_hex(32))
+    user_id = current_user.id
+    enrollment = db.session.get(learning.Enrollment, user_id)
+    test = _prompt_test(prompt_key) if prompt_key else ielts_tests.latest(user_id)
     context = {
+        **_ielts_context(test, prompt_key),
         'active_tab': active_tab,
         'ielts_url': url_for('.ielts_speaking'),
         'enrollment': enrollment,
-        'options': options,
-        'attempts': attempts,
-        'prompt_key': prompt_key,
         'word_available': enrollment is not None,
         'word': learning.current_word(user_id),
     }
@@ -154,21 +182,41 @@ def finish():
     return redirect(url_for('.page'))
 
 
+@bp.post('/ielts-test')
+def ielts_test():
+    mode = request.form.get('mode')
+    previous = request.form.get('test_id', type=int)
+    if mode == 'restore':
+        test = _owned_test(previous)
+    elif mode in ('manual', 'poll') and previous is not None:
+        status, test = ielts_tests.request_test(current_user.id, previous, mode)
+        if status != 'ready':
+            return {'status': status}
+    else:
+        abort(400)
+    return {'status': 'ready', 'html': render_template('ielts_speaking.html', **_ielts_context(test))}
+
+
+@bp.post('/ielts-reading')
+def ielts_reading():
+    test = _owned_test(request.form.get('test_id', type=int)) if 'test_id' in request.form else None
+    sections, score = reading_test(request.form, ielts_tests.passages(test))
+    return render_template('ielts_reading.html', sections=sections, score=score)
+
+
 @bp.route('/ielts-speaking', methods=['GET', 'POST'])
 def ielts_speaking():
-    options = learning.IELTS_PROMPTS
-    values = request.form if request.method == 'POST' else request.args
-    prompt_key = values.get('prompt')
-    if (prompt_key is not None or request.method == 'POST') and prompt_key not in options:
-        abort(404)
+    prompt_key = request.args.get('prompt')
     if request.method == 'POST':
+        prompt_key = request.form.get('prompt')
+        question = ielts_tests.prompts(_prompt_test(prompt_key))[prompt_key]
         answer = request.form.get('answer', '').strip()
         if not 1 <= len(answer) <= 3000:
             abort(400, translate('Write an answer of up to 3,000 characters.'))
         attempt = learning.IeltsAttempt(user_id=current_user.id, prompt_key=prompt_key, answer=answer)
         db.session.add(attempt)
         db.session.commit()
-        learning.check_ielts_answer(attempt)
+        learning.check_ielts_answer(attempt, question)
         return redirect(url_for('.ielts_speaking', prompt=prompt_key, _anchor='ielts-' + prompt_key))
 
     tab = 'vocabulary' if request.args.get('tab') == 'vocabulary' else 'ielts'
@@ -180,8 +228,9 @@ def ielts_feedback():
     attempt = learning.IeltsAttempt.query.filter_by(id=request.form.get('attempt_id', type=int),
                                                    user_id=current_user.id).first_or_404()
     prompt_key = attempt.prompt_key
+    question = ielts_tests.prompts(_prompt_test(prompt_key))[prompt_key]
     if attempt.feedback is None:
-        learning.check_ielts_answer(attempt)
+        learning.check_ielts_answer(attempt, question)
     return redirect(url_for('.ielts_speaking', prompt=prompt_key, _anchor='ielts-' + prompt_key))
 
 

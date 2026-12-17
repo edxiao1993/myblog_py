@@ -7,9 +7,11 @@ from flask import Flask, g
 from flask_login import LoginManager
 
 from database import db
+from models.english_learning import IeltsTest
 from models.user import User
 from routes import register_blueprints
-from services import english_learning as learning
+from services import english_learning as learning, ielts_tests
+from services.ielts_reading import PASSAGES
 from utils.i18n import init_i18n
 
 
@@ -116,18 +118,131 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertIn('5-day streak', page)
         self.assertIn('Course complete', page)
 
+    @staticmethod
+    def generated_content():
+        reading = []
+        for index, (title, text, _) in enumerate(PASSAGES):
+            answers = ['TRUE', 'A', 'YES']
+            reading.append({
+                'title': f'Generated topic {index}', 'text': text,
+                'identify': [[f'Identify {index}-{n}', answers[index]] for n in range(6 if index == 2 else 5)],
+                'complete': [[f'Complete {index}-{n} ___', 'the'] for n in range(4)],
+                'choice': [[f'Choose {index}-{n}', 'B', list('wxyz')] for n in range(4)],
+            })
+        return {'speaking': [[f'Topic {i}', f'Question <b>{i}</b>?'] for i in range(4)], 'reading': reading}
+
+    @patch('services.ielts_tests.Thread')
+    @patch.object(learning, 'ask_ai')
+    def test_ielts_generation_is_manual_only(self, ai, thread):
+        def complete_job():
+            kwargs = thread.call_args.kwargs
+            kwargs['target'](*kwargs['args'])
+            db.session.expire_all()
+
+        def request(mode, test_id=0):
+            return self.post('ielts-test', mode=mode, test_id=test_id).get_json()
+
+        self.assertEqual(self.client.post('/learn/english/ielts-test').status_code, 400)
+        self.assertEqual(self.post('ielts-test', mode='daily', test_id=0).status_code, 400)
+        self.assertEqual(request('poll')['status'], 'failed')
+        thread.assert_not_called()
+        self.assertEqual(request('manual')['status'], 'pending')
+        self.assertEqual(request('manual')['status'], 'pending')
+        self.assertEqual(request('poll')['status'], 'pending')
+        self.assertEqual(thread.call_count, 1)
+        ai.return_value = self.generated_content()
+        complete_job()
+        first = IeltsTest.query.one()
+        first_id = first.id
+        result = request('poll')
+        self.assertEqual(result['status'], 'ready')
+        self.assertIn('Generated topic 0', result['html'])
+        self.assertIn('Question &lt;b&gt;0&lt;/b&gt;?', result['html'])
+        self.assertNotIn('Correct answer: the', result['html'])
+        self.assertEqual(request('manual', first_id)['status'], 'pending')
+        for passage in ai.return_value['reading']:
+            passage['title'] += ' (new)'
+        ai.return_value['reading'][0]['identify'][0][1] = 'FALSE'
+        complete_job()
+        self.assertEqual(request('poll', first_id)['status'], 'ready')
+        second = ielts_tests.latest(1)
+        self.assertNotEqual(first_id, second.id)
+        for test_id, score in [(first_id, 1), (second.id, 0)]:
+            page = self.post('ielts-reading', test_id=test_id, q1='TRUE').get_data(as_text=True)
+            self.assertIn(f'Reading score: {score}/40', page)
+        self.assertEqual(request('restore', first_id)['status'], 'ready')
+        second.issue_date = datetime(2020, 1, 1).date()
+        db.session.commit()
+        page = self.client.get('/learn/english/ielts-speaking').get_data(as_text=True)
+        self.assertIn('Generate New Test', page)
+        self.assertIn('Generated topic 0 (new)', page)
+        self.assertEqual(thread.call_count, 2)
+        ai.return_value = None
+        prompt = f'test-{first_id}-0'
+        self.assertEqual(self.post('ielts-speaking', prompt=prompt, answer='Example').status_code, 302)
+        self.assertEqual(ai.call_args.args[1]['prompt'], 'Question <b>0</b>?')
+        self.sign_in(2)
+        self.assertEqual(self.post('ielts-test', mode='restore', test_id=first_id).status_code, 404)
+        self.assertEqual(self.post('ielts-reading', test_id=first_id, q1='TRUE').status_code, 404)
+        self.assertEqual(self.post('ielts-speaking', prompt=prompt, answer='Example').status_code, 404)
+
+    @patch('services.ielts_tests.Thread')
+    @patch.object(learning, 'ask_ai')
+    def test_invalid_ai_test_keeps_previous_test_and_allows_retry(self, ai, thread):
+        ai.return_value = self.generated_content()
+        ai.return_value['reading'][0]['choice'][0][1] = 'Z'
+        self.post('ielts-test', mode='manual', test_id=0)
+        kwargs = thread.call_args.kwargs
+        kwargs['target'](*kwargs['args'])
+        db.session.expire_all()
+        self.assertEqual(self.post('ielts-test', mode='poll', test_id=0).get_json()['status'], 'failed')
+        self.assertIsNone(ielts_tests.latest(1))
+        self.assertEqual(self.post('ielts-test', mode='manual', test_id=0).get_json()['status'], 'pending')
+        self.assertEqual(thread.call_count, 2)
+
+    def test_academic_reading_test_and_review(self):
+        path = '/learn/english/ielts-reading'
+        self.assertEqual(self.client.post(path).status_code, 400)
+        self.assertEqual(self.client.get(path).status_code, 405)
+        hub = self.client.get('/learn/english/ielts-speaking').get_data(as_text=True)
+        self.assertNotIn(f'href="{path}"', hub)
+        self.assertIn('id="ielts-public-space-discussion"', hub.split('id="ielts-part-2"')[1].split('id="ielts-part-3"')[0])
+        page = hub.split('id="ielts-part-3"')[1]
+        self.assertIn('Start reading test', page)
+        self.assertEqual(page.count('<section id="passage-'), 3)
+        for number in range(1, 41):
+            self.assertEqual(page.count(f'name="q{number}"'), 1)
+        self.assertNotIn('Correct answer: cables', page)
+        answers = ('TRUE FALSE NOT_GIVEN TRUE FALSE NOT_GIVEN cables stages gutters recess benches cotton rainfall '
+                   'G D B C E F C B D A pole height bubbles NO YES NOT_GIVEN YES NO NOT_GIVEN NO B D A C B A D')
+        data = {f'q{i}': value.replace('_', ' ') for i, value in enumerate(answers.split(), 1)}
+        review = self.post('ielts-reading', **data).get_data(as_text=True)
+        self.assertIn('Reading score: 40/40', review)
+        self.assertNotIn('<html', review)
+        self.assertIn('id="reading-retake"', review)
+        self.client.set_cookie('language', 'zh-CN')
+        review = self.post('ielts-reading', q1='TRUE', q7=' CABLES ', q8='<b>test</b>').get_data(as_text=True)
+        self.assertIn('阅读得分：2/40', review)
+        self.assertIn('正确答案：stages', review)
+        self.assertIn('&lt;b&gt;test&lt;/b&gt;', review)
+        self.assertIn('每空只填一个单词', review)
+
     @patch.object(learning, 'ask_ai', return_value=None)
     def test_ielts_speaking_saves_answer_and_retries_private_feedback(self, ai):
         path = '/learn/english/ielts-speaking'
-        prompt_id = 'public-space-cue-card'
+        prompt_id = 'public-space-interview'
         home = self.client.get('/learn/english').get_data(as_text=True)
         self.assertIn(path, home)
         overview = self.client.get(path).get_data(as_text=True)
-        for part in (1, 2, 3):
+        for part, title in enumerate(('Interview', 'Discussion', 'Reading'), 1):
             self.assertIn(f'id="ielts-part-{part}"', overview)
-        self.assertEqual(overview.count('name="answer"'), 6)
+            self.assertIn(f'Part {part} · {title}', overview)
+        self.assertEqual(overview.count('name="answer"'), 4)
+        self.assertNotIn('public-space-cue-card', overview)
+        self.assertIn('/learn/english/ielts-reading', overview)
+        self.assertEqual(self.post('ielts-speaking', prompt='public-space-cue-card', answer='Test').status_code, 404)
         page = self.client.get(f'{path}?prompt={prompt_id}').get_data(as_text=True)
-        self.assertIn('Describe a public place in your town that you enjoy visiting.', page)
+        self.assertIn('What public place near your home do you visit most often', page)
         self.assertIn('Find my level', home)
         self.assertEqual(self.client.post(path, data={'prompt': prompt_id, 'answer': 'I like the park.'}).status_code, 400)
         self.assertEqual(self.post('ielts-speaking', prompt='missing', answer='My answer.').status_code, 404)
@@ -155,7 +270,8 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertEqual(self.post('ielts-speaking/feedback', attempt_id=attempt_id).location, response.location)
         self.client.set_cookie('language', 'zh-CN')
         page = self.client.get(response.location).get_data(as_text=True)
-        self.assertIn('雅思口语', page)
+        self.assertIn('<span>雅思</span>', page)
+        self.assertIn('· 阅读', page)
         self.assertIn('内容与切题程度', page)
         self.assertIn('Say why you go there.', page)
         self.assertIn('&lt;em&gt;I go to the park nearby.&lt;/em&gt;', page)
@@ -217,7 +333,7 @@ class EnglishLearningTests(unittest.TestCase):
 
         self.client.set_cookie('language', 'zh-CN')
         zh_page = self.client.get('/learn/english').get_data(as_text=True)
-        self.assertIn('日常课程、雅思口语练习与词汇积累，一站式学习。', zh_page)
+        self.assertIn('日常课程、雅思口语与阅读练习、词汇积累，一站式学习。', zh_page)
         self.assertIn('学习板块', zh_page)
         self.assertIn('全部部分', zh_page)
         self.assertIn('约需 2 分钟', zh_page)
