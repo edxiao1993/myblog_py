@@ -15,7 +15,7 @@ from services.english_curriculum import COURSE, IELTS_PROMPTS, QUESTIONS, VOCABU
 from services.pi_service import PiService
 
 
-def ask_ai(task, data, fields):
+def ask_ai(task, data, fields, *, timeout=12):
     """Call the configured Pi model with isolated input and a small response schema."""
     config = current_app.config
     ai = PiService(config)
@@ -32,7 +32,7 @@ def ask_ai(task, data, fields):
             with subprocess.Popen(args, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, start_new_session=True) as process:
                 try:
-                    output, _ = process.communicate(json.dumps(data).encode(), timeout=12)
+                    output, _ = process.communicate(json.dumps(data).encode(), timeout=timeout)
                 finally:
                     ai.terminate(process)
                 if process.returncode:
@@ -51,6 +51,8 @@ def ask_ai(task, data, fields):
         if opening.lower() in ('```json', '```') and body.endswith('\n```'):
             response = body[:-4]
         result = json.loads(response)
+        if fields is None:
+            return result if isinstance(result, dict) else None  # Caller validates nested content.
         if not isinstance(result, dict) or result.keys() != fields.keys():
             return None
         for key, limit in fields.items():
@@ -184,8 +186,8 @@ def prepare_due(stopped):
             db.session.remove()
 
 
-def check_ielts_answer(attempt):
-    part, _, prompt, cues = IELTS_PROMPTS[attempt.prompt_key]
+def check_ielts_answer(attempt, question):
+    part, _, prompt, cues = question
     attempt_id = attempt.id
     data = {'part': part, 'prompt': prompt, 'cues': cues, 'answer': attempt.answer}
     db.session.rollback()

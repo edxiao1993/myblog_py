@@ -622,16 +622,34 @@
     border-top: 1px solid var(--app-border);
 }
 
-.english-cue-list {
-    padding-top: 0.75rem;
-    border-top: 1px dashed rgba(37, 99, 235, 0.25);
+#reading, .reading-section {
+    scroll-margin-top: 5rem;
 }
 
-.english-cue-list ul {
-    padding-left: 1.2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+.reading-section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.reading-text {
+    position: sticky;
+    top: 5rem;
+    align-self: start;
+    max-height: calc(100dvh - 10rem);
+    overflow: auto;
+    line-height: 1.75;
+}
+
+@media (max-width: 767px) {
+    .reading-section {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .reading-text {
+        position: static;
+        max-height: none;
+    }
 }
 
 .english-ielts-grid {

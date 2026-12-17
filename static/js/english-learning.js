@@ -83,21 +83,19 @@ if (hub) {
         activateTab("ielts");
     }
 
-    const filterButtons = Array.from(hub.querySelectorAll("[data-ielts-filter]"));
-    const partSections = Array.from(hub.querySelectorAll("[data-ielts-part]"));
-    for (const button of filterButtons) {
-        button.addEventListener("click", () => {
-            const selected = button.dataset.ieltsFilter;
-            for (const btn of filterButtons) {
-                const active = btn.dataset.ieltsFilter === selected;
-                btn.classList.toggle("is-active", active);
-                btn.setAttribute("aria-pressed", active ? "true" : "false");
-            }
-            for (const section of partSections) {
-                section.hidden = selected !== "all" && section.dataset.ieltsPart !== selected;
-            }
-        });
-    }
+    hub.addEventListener('click', event => {
+        const button = event.target.closest('[data-ielts-filter]');
+        if (!button) return;
+        const selected = button.dataset.ieltsFilter;
+        for (const btn of hub.querySelectorAll('[data-ielts-filter]')) {
+            const active = btn === button;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        }
+        for (const section of hub.querySelectorAll('[data-ielts-part]')) {
+            section.hidden = selected !== 'all' && section.dataset.ieltsPart !== selected;
+        }
+    });
 
     const t = (key, params) => {
         if (window.AppI18n && typeof window.AppI18n.t === "function") {
@@ -106,23 +104,19 @@ if (hub) {
         return key.replace(/\{(\w+)\}/g, (_, name) => (params && name in params ? String(params[name]) : `{${name}}`));
     };
 
-    for (const textarea of hub.querySelectorAll("[data-count-target]")) {
+    const updateCount = textarea => {
         const counter = hub.querySelector(`[data-char-counter="${textarea.dataset.countTarget}"]`);
-        if (!counter) {
-            continue;
-        }
-        const max = textarea.getAttribute("maxlength") || "";
+        if (!counter) return;
+        const max = textarea.getAttribute('maxlength') || '';
         const softLimit = Number(textarea.dataset.softLimit || 0);
-        const update = () => {
-            const len = textarea.value.length;
-            counter.textContent = `${len} / ${max}`;
-            if (softLimit > 0) {
-                counter.hidden = len < softLimit;
-            }
-        };
-        textarea.addEventListener("input", update);
-        update();
-    }
+        const len = textarea.value.length;
+        counter.textContent = `${len} / ${max}`;
+        if (softLimit > 0) counter.hidden = len < softLimit;
+    };
+    hub.querySelectorAll('[data-count-target]').forEach(updateCount);
+    hub.addEventListener('input', event => {
+        if (event.target.matches('[data-count-target]')) updateCount(event.target);
+    });
 
     const wizard = hub.querySelector("[data-placement-wizard]");
     if (wizard) {

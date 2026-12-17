@@ -1,0 +1,67 @@
+<div id="reading" data-user="{{ current_user.id }}">
+    {% if score is none %}
+    <div id="reading-intro">
+        <h4 class="h5">{{ _('3 passages · 40 questions · 60 minutes') }}</h4>
+        <p>{{ _('Allow about 20 minutes per passage. Each correct answer earns one mark. Your answers will be submitted when time runs out.') }}</p>
+        <button type="button" id="reading-start" class="btn btn-primary align-self-start">{{ _('Start reading test') }}</button>
+    </div>
+    {% else %}
+    <div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong>{{ _('Reading score: {score}/40', score=score) }}</strong>
+        <button type="button" id="reading-retake" class="btn btn-outline-primary">{{ _('Retake test') }}</button>
+    </div>
+    {% endif %}
+    <form method="post" action="{{ url_for('.ielts_reading') }}" id="reading-test" {% if score is none %}hidden{% endif %}>
+        {% if score is none %}
+        <input type="hidden" name="csrf_token" value="{{ session.english_csrf }}">
+        <input type="hidden" name="test_id" value="{{ test_id }}">
+        {% endif %}
+        {% for title, paragraphs, tasks in sections %}
+        <section id="passage-{{ loop.index }}" class="reading-section mb-4">
+            <article class="reading-text card card-body">
+                <h2 class="h5">{{ _('Passage {number}', number=loop.index) }} · <span lang="en">{{ title }}</span></h2>
+                {% for paragraph in paragraphs %}<p lang="en">{{ paragraph }}</p>{% endfor %}
+            </article>
+            <div>
+                {% for instruction, items in tasks %}
+                <h3 class="h6 mt-3">{{ _('Questions {first}–{last}', first=items[0].number, last=items[-1].number) }}</h3>
+                <p class="text-muted">{{ _(instruction) }}</p>
+                {% for item in items %}
+                <div class="card card-body mb-2">
+                    <label class="fw-medium" {% if score is none %}for="{{ item.name }}"{% endif %} lang="en">{{ item.number }}. {{ item.prompt }}</label>
+                    {% if item.choices and item.choices[0][0] != item.choices[0][1] %}
+                    <ol type="A" class="mt-2 mb-0" lang="en">
+                        {% for value, text in item.choices %}<li>{{ text }}</li>{% endfor %}
+                    </ol>
+                    {% endif %}
+                    {% if score is not none %}
+                    <div id="{{ item.name }}" class="mt-2 text-break {{ 'text-success' if item.correct else 'text-danger' }}">
+                        {{ '✓' if item.correct else '✗' }} {{ _('Your answer: {answer}', answer=item.answer or _('Unanswered')) }}
+                        {% if not item.correct %}<br>{{ _('Correct answer: {answer}', answer=item.key) }}{% endif %}
+                    </div>
+                    {% elif item.choices %}
+                    <select class="form-select mt-2" name="{{ item.name }}" id="{{ item.name }}">
+                        <option value="">—</option>
+                        {% for value, text in item.choices %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+                    </select>
+                    {% else %}
+                    <input class="form-control mt-2" id="{{ item.name }}" name="{{ item.name }}" maxlength="80" autocomplete="off" spellcheck="false">
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+        <div class="sticky-bottom bg-body border-top py-2 d-flex flex-wrap align-items-center justify-content-center gap-2">
+            {% for section in sections %}
+            <a class="btn btn-sm btn-outline-secondary" href="#passage-{{ loop.index }}" aria-label="{{ _('Passage {number}', number=loop.index) }}">{{ loop.index }}</a>
+            {% endfor %}
+            {% if score is none %}
+            <strong role="timer" id="reading-time" aria-label="{{ _('Time remaining') }}">60:00</strong>
+            <button type="submit" class="btn btn-sm btn-primary">{{ _('Submit answers') }}</button>
+            <span role="alert" id="reading-error" class="text-danger small" hidden>{{ _('Could not submit answers. Please try again.') }}</span>
+            {% endif %}
+        </div>
+    </form>
+</div>

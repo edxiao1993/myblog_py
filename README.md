@@ -470,14 +470,23 @@ retry. The scheduler checks due lessons once a minute and honors each learner’
 configured time zone and hour. An unfinished lesson stays available until
 completed.
 
-IELTS Speaking is available at `/learn/english/ielts-speaking` without
-placement. Learners choose a Part 1, 2, or 3 practice prompt, type what they
+The IELTS tab at `/learn/english/ielts-speaking` is available without
+placement. Learners choose Interview (Part 1) or Discussion (Part 2), type what they
 would say, and receive feedback on relevance, coherence, vocabulary, and
 grammar. Responses and feedback are saved by account and prompt. Typed
 practice does not assess pronunciation or spoken fluency.
 
-All three IELTS Speaking parts are displayed as cards on the same page. The
-vocabulary card uses the Everyday English placement level to generate a word,
+Reading (Part 3) runs inline with three Academic passages, 40 questions and a
+60-minute timer. Only **Generate New Test** requests a new AI-generated set of
+speaking and reading questions. Opening IELTS or changing days does not refresh
+the test. Generation runs
+in the background; the previous or built-in set remains available if it fails.
+The app stores generated sets per account so earlier speaking replies and reading
+drafts use their original questions and answer keys. The browser keeps the timer
+and draft answers in the current tab across reloads. Submission shows a raw score
+and answer review without saving reading results to the account.
+
+The vocabulary card uses the Everyday English placement level to generate a word,
 definition, example and fill-in-the-blank exercise. Learners can skip familiar
 words. Previously shown words are saved so they can be excluded from later
 practice.
