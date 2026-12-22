@@ -23,7 +23,10 @@
   }
   function setBusy(value) {
     busy = value;
-    if (!value) setActivity();
+    if (!value) {
+      if (activeCalls.size) collapseActivity(); // Stream closed without a terminal event.
+      setActivity();
+    }
     else if (running && el('activity-spinner').hidden) setActivity('Agent is working…');
     document.querySelectorAll('#coding-app input, #coding-app select, #coding-app button, #coding-app textarea').forEach(node => { node.disabled = value && node.dataset.copy !== 'true' && node !== el('jump-latest') && node !== el('sidebar-toggle'); });
     el('message').disabled = value && !running;
@@ -90,38 +93,52 @@
     else if (!open) delete card.dataset.autoOpen;
     card.open = open;
   }
-  function refreshActivityGroup(force = false) {
-    if (!group || (!force && calls.size <= 10 && !summary)) return;
-    if (!summary) {
-      const wrapper = document.createElement('details'); summary = document.createElement('summary');
-      group.replaceWith(wrapper); wrapper.append(summary, group); collapsible(wrapper);
-      setCardOpen(wrapper, activeCalls.size > 0);
-      const groupedCalls = calls;
-      copyButton(wrapper, () => Array.from(groupedCalls.values(), body => body.parentElement.children[0].textContent + '\n' + body.textContent).join('\n\n'));
-    }
-    summary.textContent = t('Tool calls ({count})', {count: calls.size});
+  function createActivityGroup() {
+    const wrapper = document.createElement('details');
+    summary = document.createElement('summary');
+    group = document.createElement('div');
+    wrapper.hidden = true;
+    setCardOpen(wrapper, false);
+    wrapper.append(summary, group); collapsible(wrapper);
+    const completed = group;
+    copyButton(wrapper, () => Array.from(completed.children, card => card.children[0].textContent + '\n' + card.children[1].textContent).join('\n\n'));
+    el('messages').append(wrapper);
+  }
+  function refreshActivityGroup() {
+    const count = group.children.length;
+    summary.parentElement.hidden = count === 0;
+    summary.textContent = t('Tool calls ({count})', {count});
   }
   function collapseActivity() {
-    for (const body of calls.values()) setCardOpen(body.parentElement, false);
+    if (!group) return;
+    for (const id of activeCalls) {
+      const card = calls.get(id).parentElement;
+      setCardOpen(card, false);
+      group.append(card);
+    }
     activeCalls.clear();
-    refreshActivityGroup(true);
-    if (summary) setCardOpen(summary.parentElement, false);
+    refreshActivityGroup();
+    setCardOpen(summary.parentElement, false);
   }
   function tool(id, name, value, replace = false, active = false) {
-    if (!group) { group = document.createElement('div'); el('messages').append(group); }
-    if (!calls.has(id)) calls.set(id, textCard(name, '', true, group));
+    if (!group) createActivityGroup();
+    if (!calls.has(id)) calls.set(id, textCard(name, '', true, active ? el('messages') : group));
     const body = calls.get(id), wasActive = activeCalls.has(id);
     if (!replace && body.textContent && body.textContent !== value) body.textContent += '\n\n' + value;
     else body.textContent = value;
     if (active) {
       activeCalls.add(id);
-      if (!wasActive) setCardOpen(body.parentElement, true);
+      if (!wasActive) {
+        // A toolCall may already have been rendered from the assistant message.
+        if (body.parentElement.parentElement === group) el('messages').append(body.parentElement);
+        setCardOpen(body.parentElement, true);
+        refreshActivityGroup();
+      }
     } else {
       activeCalls.delete(id); setCardOpen(body.parentElement, false);
+      if (wasActive) group.append(body.parentElement);
+      refreshActivityGroup();
     }
-    refreshActivityGroup();
-    if (summary && active && !wasActive) setCardOpen(summary.parentElement, true);
-    if (summary && !activeCalls.size && !active) setCardOpen(summary.parentElement, false);
     return body;
   }
   function thinking(index, text, append = false, active = append) {
@@ -145,7 +162,6 @@
       if (update?.type === 'thinking_delta') thinking(update.contentIndex, update.delta, true);
       if (update?.type === 'thinking_end') thinking(update.contentIndex,
         typeof update.content === 'string' ? update.content : thinkingBlocks.get(update.contentIndex)?.text || '', false, false);
-      if (update?.type === 'text_delta' && update.delta) collapseActivity();
     }
     if (event.type === 'tool_execution_start') {
       const args = JSON.stringify(event.args || {}, null, 2);
@@ -159,7 +175,7 @@
     }
     if (event.type === 'done' || event.type === 'error') collapseActivity();
   }
-  function newTurn() { calls = new Map(); group = null; summary = null; thinkingBlocks = new Map(); activeCalls = new Set(); }
+  function newTurn() { if (activeCalls.size) collapseActivity(); calls = new Map(); group = null; summary = null; thinkingBlocks = new Map(); activeCalls = new Set(); }
   function render(message, streamed = false) {
     if (message.role === 'assistant' && streamed !== true) thinkingBlocks = new Map();
     if (message.role === 'user') newTurn();
@@ -169,7 +185,6 @@
       if (block.type === 'toolCall') tool(block.id, block.name, JSON.stringify(block.arguments, null, 2));
     }
     if (content(message)) {
-      if (message.role === 'assistant') collapseActivity();
       messageCard(message.role, content(message));
     }
   }

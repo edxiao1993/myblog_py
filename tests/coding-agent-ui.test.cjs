@@ -11,7 +11,10 @@ class Element {
   select() {}
   add(option) { this.append(option); }
   setAttribute(name,value) { this[name] = value; }
-  append(...nodes) { nodes.forEach(node => {node.parentElement = this; this.children.push(node);}); }
+  append(...nodes) { nodes.forEach(node => {
+    if (node.parentElement) node.parentElement.children = node.parentElement.children.filter(child => child !== node);
+    node.parentElement = this; this.children.push(node);
+  }); }
   replaceWith(node) { const p = this.parentElement; p.children[p.children.indexOf(this)] = node; node.parentElement = p; }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
 }
@@ -114,10 +117,10 @@ test('jump to latest scrolls history to the bottom and stays usable while busy',
   assert.equal(jump.hidden, true);
 });
 
-test('eleventh tool groups calls and preserves arguments and output', () => {
+test('completed tools are grouped immediately and preserve arguments and output', () => {
   const {ui,messages} = setup();
   for (let i=0;i<10;i++) ui.tool(String(i),'read','args '+i);
-  assert.equal(messages.children[0].tagName,'div');
+  assert.equal(messages.children[0].open,false);
   ui.tool('10','bash','command');
   const wrapper = messages.children[0];
   assert.equal(wrapper.tagName,'details');
@@ -126,7 +129,7 @@ test('eleventh tool groups calls and preserves arguments and output', () => {
   ui.tool('10','bash','result');
   assert.equal(wrapper.children[1].children[10].children[1].textContent,'command\n\nresult');
   ui.newTurn(); ui.tool('next','read','next');
-  assert.equal(messages.children[1].tagName,'div');
+  assert.equal(messages.children[1].tagName,'details');
 });
 test('saved calls use the same grouping and render untrusted output as text', () => {
   const {ui,messages} = setup();
@@ -407,7 +410,7 @@ test('history titles rename with touch button, double-click, keyboard and blur',
 
 });
 
-test('thinking shares the tool group and counts toward its collapse threshold', () => {
+test('completed thinking shares the collapsed tool group', () => {
   const {ui,messages} = setup();
   ui.render({role:'assistant',content:[{type:'thinking',thinking:'Reasoning <script>'},...Array.from({length:10},(_,i)=>({type:'toolCall',id:String(i),name:'read',arguments:{}}))]});
   assert.equal(messages.children.length,1);
@@ -422,19 +425,19 @@ test('thinking deltas and final saved blocks update the same tool card', () => {
   const {ui,messages} = setup();
   ui.thinking(0,'First ',true);
   ui.thinking(0,'thought',true);
-  const card = messages.children[0].children[0];
+  const card = messages.children[1];
   assert.equal(card.children[1].textContent,'First thought');
   ui.render({role:'assistant',content:[{type:'thinking',thinking:'Final thought'}]},true);
-  assert.equal(messages.children[0].children.length,1);
+  assert.equal(messages.children[0].children[1].children.length,1);
   assert.equal(card.children[1].textContent,'Final thought');
   ui.render({role:'assistant',content:[{type:'thinking',thinking:'Next thought'}]});
-  assert.equal(messages.children[0].children.length,2);
+  assert.equal(messages.children[0].children[1].children.length,2);
 });
 
 test('expanded tool cards collapse on double-click and copy their latest text', async () => {
   const {ui,messages,copied,clipboard,get} = setup();
   ui.tool('tool','read','arguments');
-  const card = messages.children[0].children[0];
+  const card = messages.children[0].children[1].children[0];
   card.open = true;
   let stopped = false;
   card.ondblclick({target:{closest:selector => selector === 'details' ? card : null},stopPropagation(){stopped = true;}});
@@ -528,13 +531,16 @@ test('opening a managed active session replays its raw stream without sending a 
 test('live thinking and tool cards open while working and close when finished', () => {
   const {ui,messages} = setup();
   ui.activityEvent({type:'message_update',assistantMessageEvent:{type:'thinking_delta',contentIndex:0,delta:'Planning'}});
-  const thinking = messages.children[0].children[0];
+  assert.equal(messages.children[0].hidden,true);
+  const thinking = messages.children[1];
   assert.equal(thinking.open,true);
   assert.equal(thinking.children[1].textContent,'Planning');
   ui.activityEvent({type:'message_update',assistantMessageEvent:{type:'thinking_end',contentIndex:0}});
   assert.equal(thinking.open,false);
   ui.activityEvent({type:'tool_execution_start',toolCallId:'t',toolName:'bash',args:{command:'pwd'}});
-  const tool = messages.children[0].children[1];
+  assert.equal(messages.children[0].hidden,false);
+  assert.equal(messages.children[0].open,false);
+  const tool = messages.children[1];
   assert.equal(tool.open,true);
   ui.activityEvent({type:'tool_execution_update',toolCallId:'t',toolName:'bash',partialResult:{content:'partial'}});
   ui.activityEvent({type:'tool_execution_end',toolCallId:'t',toolName:'bash',result:{content:'finished'}});
@@ -560,14 +566,36 @@ test('responses collapse even one activity and later active tools remain visible
   assert.equal(group.open,false);
   assert.equal(group.children[0].textContent,'Tool calls (1)');
   ui.activityEvent({type:'tool_execution_start',toolCallId:'b',toolName:'read',args:{}});
-  assert.equal(group.open,true);
+  assert.equal(group.open,false);
+  assert.equal(messages.children.at(-1).open,true);
   ui.activityEvent({type:'tool_execution_start',toolCallId:'c',toolName:'read',args:{}});
   ui.activityEvent({type:'tool_execution_end',toolCallId:'b',toolName:'read',result:{}});
-  assert.equal(group.open,true);
+  assert.equal(group.open,false);
+  assert.equal(group.children[0].textContent,'Tool calls (2)');
+  assert.equal(messages.children.at(-1).open,true);
   ui.activityEvent({type:'tool_execution_end',toolCallId:'c',toolName:'read',result:{}});
   assert.equal(group.open,false);
   ui.render({role:'assistant',content:'Another response'});
   assert.equal(group.children[0].textContent,'Tool calls (3)');
+});
+
+test('announced tool moves out of history during execution and is not copied twice', async () => {
+  const {ui,messages,copied} = setup();
+  ui.tool('first','read','finished');
+  ui.render({role:'assistant',content:[{type:'toolCall',id:'next',name:'bash',arguments:{}}]},true);
+  const group = messages.children[0];
+  ui.activityEvent({type:'tool_execution_start',toolCallId:'next',toolName:'bash',args:{command:'pwd'}});
+  ui.activityEvent({type:'message_update',assistantMessageEvent:{type:'text_delta',delta:'Progress'}});
+  assert.equal(group.open,false);
+  assert.equal(group.children[0].textContent,'Tool calls (1)');
+  assert.equal(messages.children[1].open,true);
+  await group.children[2].onclick({stopPropagation(){}});
+  assert.equal(copied[0],'read\nfinished');
+  ui.setBusy(false);
+  assert.equal(messages.children.length,1);
+  assert.equal(group.children[0].textContent,'Tool calls (2)');
+  await group.children[2].onclick({stopPropagation(){}});
+  assert.equal(copied[1].match(/pwd/g).length,1);
 });
 
 test('saved activity is grouped before its response even below ten calls', () => {
@@ -578,18 +606,24 @@ test('saved activity is grouped before its response even below ten calls', () =>
   assert.equal(messages.children[1].children[1].dataset.markdown,'Saved reply');
 });
 
-test('grouped parallel work stays expanded until the last tool finishes, and errors close pending work', () => {
+test('only active parallel tools stay visible and errors fold pending calls into history', () => {
   const {ui,messages} = setup();
   for(let i=0;i<11;i++) ui.activityEvent({type:'tool_execution_start',toolCallId:String(i),toolName:'read',args:{}});
   const group = messages.children[0];
-  assert.equal(group.open,true);
+  assert.equal(group.hidden,true);
+  assert.equal(messages.children.length,12);
   for(let i=0;i<10;i++) ui.activityEvent({type:'tool_execution_end',toolCallId:String(i),toolName:'read',result:{}});
-  assert.equal(group.open,true);
+  assert.equal(group.open,false);
+  assert.equal(group.children[0].textContent,'Tool calls (10)');
+  assert.equal(messages.children.length,2);
+  assert.equal(messages.children[1].open,true);
   ui.activityEvent({type:'tool_execution_end',toolCallId:'10',toolName:'read',result:{}});
   assert.equal(group.open,false);
   ui.activityEvent({type:'tool_execution_start',toolCallId:'failed',toolName:'bash',args:{}});
-  assert.equal(group.open,true);
+  assert.equal(group.open,false);
   ui.activityEvent({type:'error',message:'Stopped'});
+  assert.equal(messages.children.length,1);
+  assert.equal(group.children[0].textContent,'Tool calls (12)');
   assert.equal(group.open,false);
   assert.equal(group.children[1].children.at(-1).open,false);
 });
@@ -654,7 +688,7 @@ test('streaming pauses when user scrolls or opens a tool card, and resumes on se
   // Programmatic tool start opens its card and triggers toggle -> should NOT pause following
   controller.enqueue(new TextEncoder().encode('data: {"type":"tool_execution_start","toolCallId":"t1","toolName":"read","args":{}}\n\n'));
   await new Promise(r => setTimeout(r, 0));
-  const autoCard = messages.children.at(-1).children[0];
+  const autoCard = messages.children.at(-1);
   assert.equal(autoCard.open, true);
   messages.ontoggle({target: autoCard});
   messages.scrollHeight = 1350;
