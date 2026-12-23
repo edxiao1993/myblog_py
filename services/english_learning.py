@@ -10,8 +10,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from database import db
-from models.english_learning import Attempt, Enrollment, IeltsAttempt, Lesson, VocabularyWord
-from services.english_curriculum import COURSE, IELTS_PROMPTS, QUESTIONS, VOCABULARY, WRITING_PROMPT
+from models.english_learning import (
+    Attempt, Enrollment, IeltsAttempt, Lesson, VocabularyPhonetic, VocabularySentenceAttempt, VocabularyWord,
+)
+from services.english_curriculum import (
+    COURSE, IELTS_PROMPTS, QUESTIONS, VOCABULARY, VOCABULARY_PHONETICS, WRITING_PROMPT,
+)
 from services.pi_service import PiService
 
 
@@ -94,18 +98,24 @@ def local_now(learner, now=None):
     return (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(learner.zone))
 
 
-def prepare(learner, now=None, *, first_on_demand=False):
+def prepare(learner, now=None, *, first_on_demand=False, on_demand=False):
     local = local_now(learner, now)
     position = learner.position
     objectives = COURSE[learner.level]
     if position >= len(objectives):
         return False
     issued = Lesson.query.filter_by(user_id=learner.user_id).order_by(Lesson.position.desc()).first()
-    if issued and (issued.completed_date is None
-                   or max(issued.issue_date, issued.completed_date) >= local.date()):
+    if issued and issued.completed_date is None:
         return False
-    if local.hour < learner.hour and not (first_on_demand and position == 0):
-        return False
+    if not on_demand:
+        if issued and issued.completed_date >= local.date():
+            return False
+        if local.hour < learner.hour and not (first_on_demand and position == 0):
+            return False
+
+    issue_date = local.date()
+    if issued and issued.issue_date >= issue_date:
+        issue_date = issued.issue_date + timedelta(days=1)
 
     user_id = learner.user_id
     level = learner.level
@@ -117,7 +127,7 @@ def prepare(learner, now=None, *, first_on_demand=False):
         'in the keys example and prompt. The example demonstrates the objective. The prompt '
         'asks the learner to write a reply in a similar scenario.',
         {'level': level, 'objective': objective}, {'example': 500, 'prompt': 500})
-    lesson = Lesson(user_id=user_id, position=position, issue_date=local.date(), content={
+    lesson = Lesson(user_id=user_id, position=position, issue_date=issue_date, content={
         **(content or {'example': example, 'prompt': prompt}), 'objective': objective, 'review': review,
     })
     db.session.add(lesson)
@@ -211,6 +221,50 @@ def current_word(user_id):
     return VocabularyWord.query.filter_by(user_id=user_id).order_by(VocabularyWord.position.desc()).first()
 
 
+def word_phonetic(word):
+    if not word:
+        return None
+    row = db.session.get(VocabularyPhonetic, word.id)
+    if row:
+        return row.phonetic
+    return VOCABULARY_PHONETICS.get(word.word)
+
+
+def latest_word_sentence(word_id, user_id):
+    return (VocabularySentenceAttempt.query
+            .filter_by(word_id=word_id, user_id=user_id)
+            .order_by(VocabularySentenceAttempt.id.desc())
+            .first())
+
+
+def check_word_sentence(attempt, word):
+    attempt_id = attempt.id
+    data = {'word': word.word, 'definition': word.definition, 'sentence': attempt.sentence}
+    db.session.rollback()
+    feedback = ask_ai(
+        'Judge whether the learner used the target English word accurately and naturally in their sentence. '
+        'Return three strings: verdict (must be exactly "correct" if the word is used properly with '
+        'reasonable grammar, or "needs_work" otherwise), explanation (one short, encouraging sentence '
+        'explaining why), and suggestion (a natural corrected or improved version of the learner\'s sentence '
+        'using the target word).',
+        data, {'verdict': 16, 'explanation': 400, 'suggestion': 400})
+    if feedback:
+        verdict = feedback['verdict'].strip().lower()
+        if verdict in ('correct', 'needs_work'):
+            feedback = {
+                'verdict': verdict,
+                'explanation': feedback['explanation'].strip(),
+                'suggestion': feedback['suggestion'].strip(),
+            }
+            db.session.execute(
+                update(VocabularySentenceAttempt)
+                .where(VocabularySentenceAttempt.id == attempt_id,
+                       VocabularySentenceAttempt.feedback.is_(None))
+                .values(feedback=feedback)
+            )
+            db.session.commit()
+
+
 def next_word(enrollment, current):
     user_id, level = enrollment.user_id, enrollment.level
     position = current.position + 1 if current else 0
@@ -220,14 +274,16 @@ def next_word(enrollment, current):
     db.session.rollback()
 
     entry = ask_ai(
-        'Teach one useful English word at the requested learner level. Return four strings: '
-        'word, definition, example, exercise. The word must be lowercase and a single word '
-        'of letters. Choose a word outside the supplied previous words. Give a short plain '
+        'Teach one useful English word at the requested learner level. Return five strings: '
+        'word, phonetic, definition, example, exercise. The word must be lowercase and a single word '
+        'of letters. phonetic must be its IPA phonetic transcription enclosed in slashes like /ˈbɒr.oʊ/. '
+        'Choose a word outside the supplied previous words. Give a short plain '
         'English definition and a natural example containing the exact word. The exercise '
         'must be a different sentence with one blank shown as ___, in which the exact word '
         'fits naturally without changing its form. Keep each sentence under 30 words.',
         {'level': level, 'previous_words': seen[:30]},
-        {'word': 32, 'definition': 280, 'example': 400, 'exercise': 400})
+        {'word': 32, 'phonetic': 64, 'definition': 280, 'example': 400, 'exercise': 400})
+    phonetic = None
     if entry:
         word = entry['word'].strip().lower()
         if (not re.fullmatch(r'[a-z]{2,32}', word) or word in seen
@@ -236,15 +292,21 @@ def next_word(enrollment, current):
                 or re.search(rf'\b{word}\b', entry['exercise'], re.IGNORECASE)):
             entry = None
         else:
+            phonetic = (entry.pop('phonetic', '') or '').strip()[:64] or VOCABULARY_PHONETICS.get(word)
             entry['word'] = word
     if entry is None:
         fallback = next((item for item in VOCABULARY[level] if item[0] not in seen), None)
         if fallback is None:
             return False
         entry = dict(zip(('word', 'definition', 'example', 'exercise'), fallback))
+        phonetic = VOCABULARY_PHONETICS.get(entry['word'])
 
-    db.session.add(VocabularyWord(user_id=user_id, position=position, **entry))
+    vocab = VocabularyWord(user_id=user_id, position=position, **entry)
+    db.session.add(vocab)
     try:
+        db.session.flush()
+        if phonetic:
+            db.session.add(VocabularyPhonetic(word_id=vocab.id, phonetic=phonetic))
         db.session.commit()
     except IntegrityError:
         db.session.rollback()

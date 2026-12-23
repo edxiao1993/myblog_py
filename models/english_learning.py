@@ -77,3 +77,21 @@ class VocabularyWord(db.Model):
     example = db.Column(db.String(400), nullable=False)
     exercise = db.Column(db.String(400), nullable=False)
     completed = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class VocabularyPhonetic(db.Model):
+    __tablename__ = 'english_vocabulary_phonetic'
+
+    word_id = db.Column(db.Integer, db.ForeignKey('english_vocabulary_word.id'), primary_key=True)
+    phonetic = db.Column(db.String(64), nullable=False)
+
+
+class VocabularySentenceAttempt(db.Model):
+    __tablename__ = 'english_vocabulary_attempt'
+    __table_args__ = (db.Index('ix_english_vocab_attempt_user_word', 'user_id', 'word_id', 'id'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    word_id = db.Column(db.Integer, db.ForeignKey('english_vocabulary_word.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    sentence = db.Column(db.Text, nullable=False)
+    feedback = db.Column(db.JSON(none_as_null=True))
