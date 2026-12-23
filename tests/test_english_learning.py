@@ -13,6 +13,7 @@ from routes import register_blueprints
 from services import english_learning as learning, ielts_tests
 from services.ielts_reading import PASSAGES
 from utils.i18n import init_i18n
+from utils.jwt import generate_access_token
 
 
 class EnglishLearningTests(unittest.TestCase):
@@ -125,6 +126,7 @@ class EnglishLearningTests(unittest.TestCase):
             answers = ['TRUE', 'A', 'YES']
             reading.append({
                 'title': f'Generated topic {index}', 'text': text,
+                'explanations': [f'Evidence <{index}>'] * (14 if index == 2 else 13),
                 'identify': [[f'Identify {index}-{n}', answers[index]] for n in range(6 if index == 2 else 5)],
                 'complete': [[f'Complete {index}-{n} ___', 'the'] for n in range(4)],
                 'choice': [[f'Choose {index}-{n}', 'B', list('wxyz')] for n in range(4)],
@@ -170,6 +172,9 @@ class EnglishLearningTests(unittest.TestCase):
         for test_id, score in [(first_id, 1), (second.id, 0)]:
             page = self.post('ielts-reading', test_id=test_id, q1='TRUE').get_data(as_text=True)
             self.assertIn(f'Reading score: {score}/40', page)
+        practice = self.post('ielts-reading', test_id=first_id, passage=2, q14='A').get_data(as_text=True)
+        self.assertIn('Evidence &lt;1&gt;', practice)
+        self.assertIn('Reading score: 1/13', practice)
         self.assertEqual(request('restore', first_id)['status'], 'ready')
         second.issue_date = datetime(2020, 1, 1).date()
         db.session.commit()
@@ -199,6 +204,60 @@ class EnglishLearningTests(unittest.TestCase):
         self.assertIsNone(ielts_tests.latest(1))
         self.assertEqual(self.post('ielts-test', mode='manual', test_id=0).get_json()['status'], 'pending')
         self.assertEqual(thread.call_count, 2)
+
+    def test_mobile_reading_practice_only(self):
+        self.client.application.config['JWT_SECRET_KEY'] = 'test-only-key' * 4
+        auth = {'Authorization': 'Bearer ' + generate_access_token(1)}
+        legacy = '/api/ielts/reading'
+        page = self.client.get(legacy + '?passage=2', headers=auth).get_json()
+        self.assertEqual(page['time_limit_seconds'], 1200)
+        self.assertEqual([p['number'] for p in page['passages']], [2])
+        self.assertNotIn('correct_answer', page['passages'][0]['tasks'][0]['items'][0])
+        review = self.client.post(legacy + '/check', headers=auth, json={
+            'passage': 2, 'test_id': 0, 'answers': {'q14': 'G'}}).get_json()
+        self.assertEqual((review['score'], review['total_questions']), (1, 13))
+        self.assertTrue(review['passages'][0]['tasks'][0]['items'][0]['explanation'])
+        self.assertEqual(self.client.get(legacy + '?mode=exam', headers=auth).status_code, 400)
+        base = '/api/english/ielts/reading/practice/'
+        self.assertEqual(self.client.get(base + '1').status_code, 401)
+        for path in ('0', '4', '1?mode=exam'):
+            self.assertEqual(self.client.get(base + path, headers=auth).status_code, 400)
+        for number, total in [(1, 13), (2, 13), (3, 14)]:
+            page = self.client.get(base + str(number), headers=auth).get_json()
+            self.assertEqual((page['mode'], page['duration_seconds'], page['total']), ('practice', 1200, total))
+            for group in page['groups']:
+                for item in group['questions']:
+                    self.assertFalse({'key', 'correct', 'explanation'} & item.keys())
+        path = base + '2'
+        data = {'test_id': 0, 'answers': {'q14': 'G'}}
+        review = self.client.post(path, headers=auth, json=data).get_json()
+        self.assertEqual(review['score'], 1)
+        self.assertIn('explanation', review['groups'][0]['questions'][0])
+        for invalid in ({'mode': 'exam'}, {'answers': {'q1': 'TRUE'}}, {'answers': {'q14': 1}}):
+            self.assertEqual(self.client.post(path, headers=auth, json={**data, **invalid}).status_code, 400)
+        test = IeltsTest(user_id=1, previous_id=0, issue_date=datetime.now().date(),
+                         content=ielts_tests.validate_test(self.generated_content()))
+        db.session.add(test)
+        db.session.commit()
+        self.assertEqual(self.client.get(path, headers=auth).get_json()['test_id'], test.id)
+        self.assertEqual(self.client.post(path, headers=auth, json=data).get_json()['score'], 1)
+        data['test_id'] = test.id
+        self.assertEqual(self.client.post(path, headers=auth, json=data).get_json()['score'], 0)
+        other = {'Authorization': 'Bearer ' + generate_access_token(2)}
+        self.assertEqual(self.client.post(path, headers=other, json=data).status_code, 404)
+
+    def test_reading_practice_only_grades_selected_passage(self):
+        self.assertEqual(self.post('ielts-reading', passage=4).status_code, 400)
+        for passage, total in [(1, 13), (2, 13), (3, 14)]:
+            review = self.post('ielts-reading', passage=passage, q1='TRUE', q14='G', q27='NO').get_data(as_text=True)
+            self.assertIn(f'Reading score: 1/{total}', review)
+            self.assertEqual(review.count('<section id="passage-'), 1)
+            self.assertIn(f'id="passage-{passage}"', review)
+            self.assertEqual(review.count('<strong>Explanation:</strong>'), total)
+        self.client.set_cookie('language', 'zh-CN')
+        page = self.client.get('/learn/english/ielts-speaking').get_data(as_text=True)
+        self.assertIn('练习 · 第 3 篇 · 20 分钟', page)
+        self.assertIn('考试 · 3 篇文章 · 40 道题 · 60 分钟', page)
 
     def test_academic_reading_test_and_review(self):
         path = '/learn/english/ielts-reading'

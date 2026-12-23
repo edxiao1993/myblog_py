@@ -1,122 +1,120 @@
 {% macro token() %}<input type="hidden" name="csrf_token" value="{{ session.english_csrf }}">{% endmacro %}
-<div class="english-ielts" data-test-id="{{ test_id }}" data-generate-url="{{ url_for('.ielts_test') }}"
-     data-prompt="{{ prompt_key or '' }}" data-practiced="{{ attempts|length }}" data-total="{{ options|length }}">
-    <section class="card shadow-xs mb-4 english-ielts-intro">
-        <div class="card-body p-3 p-sm-4">
-            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-                <div>
-                    <h2 class="h4 fw-bold mb-1">{{ _("IELTS") }}</h2>
-                    <p class="text-muted small mb-0">{{ _("Your questions stay the same until you generate a new test.") }}</p>
-                </div>
-                <div class="english-part-filters" role="group" aria-label="{{ _('Filter IELTS parts') }}">
-                    <button type="button" class="english-filter-chip is-active" data-ielts-filter="all" aria-pressed="true">{{ _("All parts") }}</button>
-                    {% set part_titles = {1: _("Interview"), 2: _("Discussion"), 3: _("Reading")} %}
-                    {% for part in part_titles %}
-                    <button type="button" class="english-filter-chip" data-ielts-filter="{{ part }}" aria-pressed="false">
-                        {{ _("Part {number}", number=part) }} · {{ part_titles[part] }}
-                    </button>
-                    {% endfor %}
-                </div>
+{% set part_titles = {1: _("Interview"), 2: _("Discussion"), 3: _("Reading")} %}
+{% set selected = prompt_key %}
+{% set saved_attempts = attempts|default({selected: attempt|default(none)}) %}
+<section class="card shadow-xs english-ielts" data-test-id="{{ test_id }}" data-generate-url="{{ url_for('.ielts_test') }}"
+         data-prompt="{{ prompt_key or '' }}" data-practiced="{{ attempts|length }}" data-total="{{ options|length }}">
+    <div class="card-header english-ielts-header p-3 p-sm-4">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+            <div>
+                <h2 class="h4 fw-bold mb-1">{{ _("IELTS") }}</h2>
+                <p class="text-muted small mb-0">{{ _("Your questions stay the same until you generate a new test.") }}</p>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
-                <button type="button" class="btn btn-outline-primary btn-sm" data-generate-test>{{ _("Generate New Test") }}</button>
-                <span class="small text-muted" role="status" data-test-status></span>
+            <div class="english-part-filters" role="group" aria-label="{{ _('Filter IELTS parts') }}">
+                <button type="button" class="english-filter-chip is-active" data-ielts-filter="all" aria-pressed="true">{{ _("All parts") }}</button>
+                {% for part in part_titles %}
+                <button type="button" class="english-filter-chip" data-ielts-filter="{{ part }}" aria-pressed="false">
+                    {{ _("Part {number}", number=part) }} · {{ part_titles[part] }}
+                </button>
+                {% endfor %}
             </div>
         </div>
-    </section>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <button type="button" class="btn btn-outline-primary btn-sm" data-generate-test>{{ _("Generate New Test") }}</button>
+            <span class="small text-muted" role="status" data-test-status></span>
+        </div>
+    </div>
 
-    {% set selected = prompt_key %}
-    {% set saved_attempts = attempts|default({selected: attempt|default(none)}) %}
-    {% for part in part_titles %}
-    <section class="card shadow-xs mb-4 english-ielts-part" id="ielts-part-{{ part }}" data-ielts-part="{{ part }}" aria-labelledby="ielts-part-title-{{ part }}">
-        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div class="d-flex align-items-center gap-2">
+    <div class="card-body p-3 p-sm-4 english-ielts-parts">
+        {% for part in part_titles %}
+        <section class="english-ielts-part" id="ielts-part-{{ part }}" data-ielts-part="{{ part }}" aria-labelledby="ielts-part-title-{{ part }}">
+            <div class="english-ielts-part-head d-flex flex-wrap align-items-center gap-2 mb-3">
                 <span class="badge english-part-badge">{{ _("Part {number}", number=part) }}</span>
                 <h3 id="ielts-part-title-{{ part }}" class="h5 fw-bold mb-0">{{ part_titles[part] }}</h3>
             </div>
-        </div>
-        <div class="card-body p-3 p-sm-4 d-flex flex-column gap-3">
-            {% if part == 3 %}
-            {% include 'ielts_reading.html' %}
-            {% else %}
-            {# Discussion uses IELTS Speaking Part 3 for feedback, but is second in this workspace. #}
-            {% set speaking_part = 1 if part == 1 else 3 %}
-            {% for prompt_key, (prompt_part, title, question, cues) in options.items() if prompt_part == speaking_part %}
-            {% set attempt = saved_attempts.get(prompt_key) %}
-            <details class="english-prompt-card" id="ielts-{{ prompt_key }}"
-                     {% if loop.first or selected == prompt_key or attempt %}open{% endif %}>
-                <summary class="english-prompt-summary">
-                    <span class="english-prompt-title">{{ title if test_id else _(title) }}</span>
-                    <span class="badge {{ 'english-status-done' if attempt else 'english-status-muted' }}">
-                        {{ _("Practiced") if attempt else _("Not started") }}
-                    </span>
-                </summary>
-                <div class="english-prompt-body">
-                    <div class="english-callout english-callout-prompt mb-3">
-                        <p id="ielts-question-{{ prompt_key }}" class="mb-0 fw-medium" lang="en">{{ question }}</p>
-                    </div>
+            <div class="d-flex flex-column gap-3">
+                {% if part == 3 %}
+                {% include 'ielts_reading.html' %}
+                {% else %}
+                {# Discussion uses IELTS Speaking Part 3 for feedback, but is second in this workspace. #}
+                {% set speaking_part = 1 if part == 1 else 3 %}
+                {% for prompt_key, (prompt_part, title, question, cues) in options.items() if prompt_part == speaking_part %}
+                {% set attempt = saved_attempts.get(prompt_key) %}
+                <details class="english-prompt-card" id="ielts-{{ prompt_key }}"
+                         {% if loop.first or selected == prompt_key or attempt %}open{% endif %}>
+                    <summary class="english-prompt-summary">
+                        <span class="english-prompt-title">{{ title if test_id else _(title) }}</span>
+                        <span class="badge {{ 'english-status-done' if attempt else 'english-status-muted' }}">
+                            {{ _("Practiced") if attempt else _("Not started") }}
+                        </span>
+                    </summary>
+                    <div class="english-prompt-body">
+                        <div class="english-callout english-callout-prompt mb-3">
+                            <p id="ielts-question-{{ prompt_key }}" class="mb-0 fw-medium" lang="en">{{ question }}</p>
+                        </div>
 
-                    {% if attempt %}
-                    <section class="english-feedback-card mb-3" id="ielts-feedback-{{ prompt_key }}">
-                        <div class="english-saved-answer mb-3">
-                            <h4 class="english-callout-label">{{ _("Your saved answer") }}</h4>
-                            <p class="english-answer mb-0" lang="en">{{ attempt.answer }}</p>
-                        </div>
-                        {% if attempt.feedback %}
-                        <h4 class="h6 fw-semibold mb-3">{{ _("Feedback") }}</h4>
-                        <dl class="english-ielts-grid mb-3">
-                            <div class="english-ielts-metric">
-                                <dt>{{ _("Ideas and relevance") }}</dt>
-                                <dd lang="en">{{ attempt.feedback.relevance }}</dd>
+                        {% if attempt %}
+                        <section class="english-feedback-card mb-3" id="ielts-feedback-{{ prompt_key }}">
+                            <div class="english-saved-answer mb-3">
+                                <h4 class="english-callout-label">{{ _("Your saved answer") }}</h4>
+                                <p class="english-answer mb-0" lang="en">{{ attempt.answer }}</p>
                             </div>
-                            <div class="english-ielts-metric">
-                                <dt>{{ _("Coherence") }}</dt>
-                                <dd lang="en">{{ attempt.feedback.coherence }}</dd>
+                            {% if attempt.feedback %}
+                            <h4 class="h6 fw-semibold mb-3">{{ _("Feedback") }}</h4>
+                            <dl class="english-ielts-grid mb-3">
+                                <div class="english-ielts-metric">
+                                    <dt>{{ _("Ideas and relevance") }}</dt>
+                                    <dd lang="en">{{ attempt.feedback.relevance }}</dd>
+                                </div>
+                                <div class="english-ielts-metric">
+                                    <dt>{{ _("Coherence") }}</dt>
+                                    <dd lang="en">{{ attempt.feedback.coherence }}</dd>
+                                </div>
+                                <div class="english-ielts-metric">
+                                    <dt>{{ _("Vocabulary") }}</dt>
+                                    <dd lang="en">{{ attempt.feedback.vocabulary }}</dd>
+                                </div>
+                                <div class="english-ielts-metric">
+                                    <dt>{{ _("Grammar") }}</dt>
+                                    <dd lang="en">{{ attempt.feedback.grammar }}</dd>
+                                </div>
+                            </dl>
+                            <div class="english-sample-box">
+                                <h4 class="english-callout-label">{{ _("Sample reply") }}</h4>
+                                <p class="english-answer mb-0" lang="en">{{ attempt.feedback.sample }}</p>
                             </div>
-                            <div class="english-ielts-metric">
-                                <dt>{{ _("Vocabulary") }}</dt>
-                                <dd lang="en">{{ attempt.feedback.vocabulary }}</dd>
+                            {% else %}
+                            <div class="english-notice-box">
+                                <p class="mb-2">{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
+                                <form method="post" action="{{ url_for('.ielts_feedback') }}">
+                                    {{ token() }}
+                                    <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
+                                    <button class="btn btn-sm btn-outline-secondary">{{ _("Retry feedback") }}</button>
+                                </form>
                             </div>
-                            <div class="english-ielts-metric">
-                                <dt>{{ _("Grammar") }}</dt>
-                                <dd lang="en">{{ attempt.feedback.grammar }}</dd>
-                            </div>
-                        </dl>
-                        <div class="english-sample-box">
-                            <h4 class="english-callout-label">{{ _("Sample reply") }}</h4>
-                            <p class="english-answer mb-0" lang="en">{{ attempt.feedback.sample }}</p>
-                        </div>
-                        {% else %}
-                        <div class="english-notice-box">
-                            <p class="mb-2">{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
-                            <form method="post" action="{{ url_for('.ielts_feedback') }}">
-                                {{ token() }}
-                                <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
-                                <button class="btn btn-sm btn-outline-secondary">{{ _("Retry feedback") }}</button>
-                            </form>
-                        </div>
+                            {% endif %}
+                        </section>
                         {% endif %}
-                    </section>
-                    {% endif %}
 
-                    <form method="post" action="{{ url_for('.ielts_speaking') }}">
-                        {{ token() }}
-                        <input type="hidden" name="prompt" value="{{ prompt_key }}">
-                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                            <label class="form-label fw-semibold mb-0" for="ielts-answer-{{ prompt_key }}">{{ _("Try another reply") if attempt else _("Your reply") }}</label>
-                            <span class="english-char-count" data-char-counter="ielts-answer-{{ prompt_key }}">0 / 3000</span>
-                        </div>
-                        <textarea id="ielts-answer-{{ prompt_key }}" name="answer" class="form-control mb-3" rows="5" maxlength="3000"
-                                  data-count-target="ielts-answer-{{ prompt_key }}"
-                                  aria-describedby="ielts-question-{{ prompt_key }}"
-                                  placeholder="{{ _('Write your reply in English…') }}" required></textarea>
-                        <button class="btn btn-primary">{{ _("Check my answer") }}</button>
-                    </form>
-                </div>
-            </details>
-            {% endfor %}
-            {% endif %}
-        </div>
-    </section>
-    {% endfor %}
-</div>
+                        <form method="post" action="{{ url_for('.ielts_speaking') }}">
+                            {{ token() }}
+                            <input type="hidden" name="prompt" value="{{ prompt_key }}">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                <label class="form-label fw-semibold mb-0" for="ielts-answer-{{ prompt_key }}">{{ _("Try another reply") if attempt else _("Your reply") }}</label>
+                                <span class="english-char-count" data-char-counter="ielts-answer-{{ prompt_key }}">0 / 3000</span>
+                            </div>
+                            <textarea id="ielts-answer-{{ prompt_key }}" name="answer" class="form-control mb-3" rows="5" maxlength="3000"
+                                      data-count-target="ielts-answer-{{ prompt_key }}"
+                                      aria-describedby="ielts-question-{{ prompt_key }}"
+                                      placeholder="{{ _('Write your reply in English…') }}" required></textarea>
+                            <button class="btn btn-primary">{{ _("Check my answer") }}</button>
+                        </form>
+                    </div>
+                </details>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+</section>

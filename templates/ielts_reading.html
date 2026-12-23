@@ -1,14 +1,22 @@
 <div id="reading" data-user="{{ current_user.id }}">
     {% if score is none %}
     <div id="reading-intro">
-        <h4 class="h5">{{ _('3 passages · 40 questions · 60 minutes') }}</h4>
-        <p>{{ _('Allow about 20 minutes per passage. Each correct answer earns one mark. Your answers will be submitted when time runs out.') }}</p>
+        <label class="fw-semibold mb-2" for="reading-mode">{{ _('Reading mode') }}</label>
+        <select id="reading-mode" class="form-select mb-2">
+            <optgroup label="{{ _('Practice mode') }}">
+                {% for section in sections %}
+                <option value="{{ loop.index }}">{{ _('Practice · Passage {number} · 20 minutes', number=loop.index) }}</option>
+                {% endfor %}
+            </optgroup>
+            <option value="0">{{ _('Exam · 3 passages · 40 questions · 60 minutes') }}</option>
+        </select>
+        <p class="small text-muted">{{ _('Practice one passage with answer explanations or take the full exam. Answers are submitted when time runs out.') }}</p>
         <button type="button" id="reading-start" class="btn btn-primary align-self-start">{{ _('Start reading test') }}</button>
     </div>
     {% else %}
     <div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <strong>{{ _('Reading score: {score}/40', score=score) }}</strong>
-        <button type="button" id="reading-retake" class="btn btn-outline-primary">{{ _('Retake test') }}</button>
+        <strong>{{ _('Reading score: {score}/{total}', score=score, total=total) }}</strong>
+        <button type="button" id="reading-retake" class="btn btn-outline-primary">{{ _('Choose reading mode') }}</button>
     </div>
     {% endif %}
     <form method="post" action="{{ url_for('.ielts_reading') }}" id="reading-test" {% if score is none %}hidden{% endif %}>
@@ -17,9 +25,9 @@
         <input type="hidden" name="test_id" value="{{ test_id }}">
         {% endif %}
         {% for title, paragraphs, tasks in sections %}
-        <section id="passage-{{ loop.index }}" class="reading-section mb-4">
+        <section id="passage-{{ passage or loop.index }}" class="reading-section mb-4">
             <article class="reading-text card card-body">
-                <h2 class="h5">{{ _('Passage {number}', number=loop.index) }} · <span lang="en">{{ title }}</span></h2>
+                <h2 class="h5">{{ _('Passage {number}', number=passage or loop.index) }} · <span lang="en">{{ title }}</span></h2>
                 {% for paragraph in paragraphs %}<p lang="en">{{ paragraph }}</p>{% endfor %}
             </article>
             <div>
@@ -39,6 +47,9 @@
                         {{ '✓' if item.correct else '✗' }} {{ _('Your answer: {answer}', answer=item.answer or _('Unanswered')) }}
                         {% if not item.correct %}<br>{{ _('Correct answer: {answer}', answer=item.key) }}{% endif %}
                     </div>
+                    {% if item.explanation %}
+                    <p class="small mt-2 mb-0"><strong>{{ _('Explanation') }}:</strong> <span lang="en">{{ item.explanation }}</span></p>
+                    {% endif %}
                     {% elif item.choices %}
                     <select class="form-select mt-2" name="{{ item.name }}" id="{{ item.name }}">
                         <option value="">—</option>
@@ -54,7 +65,7 @@
         </section>
         {% endfor %}
         <div class="sticky-bottom bg-body border-top py-2 d-flex flex-wrap align-items-center justify-content-center gap-2">
-            {% for section in sections %}
+            {% for section in sections if not passage %}
             <a class="btn btn-sm btn-outline-secondary" href="#passage-{{ loop.index }}" aria-label="{{ _('Passage {number}', number=loop.index) }}">{{ loop.index }}</a>
             {% endfor %}
             {% if score is none %}
