@@ -134,9 +134,17 @@ def _generate(app, test_id, started, topics):
         except Exception as error:
             app.logger.warning('IELTS generation failed (%s)', type(error).__name__)
         finally:
-            IeltsTest.query.filter_by(id=test_id, started_at=started).update(
-                {'content': content, 'started_at': None})
-            db.session.commit()
+            # Release any stale DB session before persisting the result after a long AI call.
+            db.session.remove()
+            try:
+                IeltsTest.query.filter_by(id=test_id, started_at=started).update(
+                    {'content': content, 'started_at': None})
+                db.session.commit()
+            except Exception as error:
+                db.session.rollback()
+                app.logger.error('IELTS generation save failed (%s)', type(error).__name__)
+            finally:
+                db.session.remove()
 
 
 def request_test(user_id, previous, mode):
