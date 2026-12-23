@@ -363,3 +363,76 @@ class EnglishLearningTests(unittest.TestCase):
         done_today = self.client.get('/learn/english').get_data(as_text=True)
         self.assertIn("You&#39;re all set for today", done_today)
         self.assertIn('Try a quick word', done_today)
+
+        # Clicking "Check for a new lesson" immediately generates the next lesson on demand.
+        self.assertEqual(self.post('prepare').status_code, 302)
+        self.assertEqual(learning.Lesson.query.count(), 2)
+        next_lesson = learning.Lesson.query.order_by(learning.Lesson.position.desc()).first()
+        self.assertEqual(next_lesson.position, 1)
+        self.assertIsNone(next_lesson.completed_date)
+        # Calling prepare again while a lesson is active does not create a duplicate.
+        self.assertEqual(self.post('prepare').status_code, 302)
+        self.assertEqual(learning.Lesson.query.count(), 2)
+
+        # Completing an on-demand lesson today does not delay tomorrow's scheduled lesson.
+        self.post('answer', lesson_id=str(next_lesson.id), answer='Excuse me, where is the bus stop?')
+        self.post('finish', lesson_id=str(next_lesson.id))
+        learner = db.session.get(learning.Enrollment, 1)
+        from datetime import timedelta
+        tomorrow = learning.local_now(learner) + timedelta(days=1)
+        tomorrow_utc = tomorrow.replace(hour=learner.hour, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        self.assertTrue(learning.prepare(learner, tomorrow_utc))
+        self.assertEqual(learning.Lesson.query.count(), 3)
+
+    @patch.object(learning, 'ask_ai', return_value=None)
+    def test_vocabulary_phonetic_and_sentence_judgment(self, ai):
+        db.session.add(learning.Enrollment(user_id=1, level='intermediate', zone='UTC', hour=3))
+        db.session.commit()
+        self.post('vocabulary/next')
+        word = learning.VocabularyWord.query.one()
+        vocab_html = self.client.get('/learn/english?tab=vocabulary').get_data(as_text=True)
+        self.assertIn('/kənˈviː.ni.ənt/', vocab_html)
+        self.assertIn('Make your own sentence', vocab_html)
+
+        # Validation
+        self.assertEqual(self.post('vocabulary/sentence', word_id=word.id, sentence='  ').status_code, 400)
+
+        # Save sentence when AI is unavailable, then retry feedback
+        resp = self.post('vocabulary/sentence', word_id=word.id, sentence='<script>This bus is convenient.</script>')
+        self.assertEqual(resp.location, '/learn/english?tab=vocabulary#vocabulary-sentence-practice')
+        attempt = learning.VocabularySentenceAttempt.query.one()
+        self.assertIsNone(attempt.feedback)
+        page = self.client.get(resp.location).get_data(as_text=True)
+        self.assertIn('&lt;script&gt;This bus is convenient.&lt;/script&gt;', page)
+        self.assertIn('Feedback is unavailable. Your answer is saved.', page)
+
+        # Ownership check
+        self.sign_in(2)
+        self.assertEqual(self.post('vocabulary/sentence', word_id=word.id, sentence='Test.').status_code, 404)
+        self.assertEqual(self.post('vocabulary/sentence/feedback', attempt_id=attempt.id).status_code, 404)
+        self.sign_in(1)
+
+        ai.return_value = {
+            'verdict': 'needs_work',
+            'explanation': 'Good meaning, but check the article.',
+            'suggestion': 'The bus stop is very convenient for work.',
+        }
+        self.assertEqual(self.post('vocabulary/sentence/feedback', attempt_id=attempt.id).status_code, 302)
+        page = self.client.get('/learn/english?tab=vocabulary').get_data(as_text=True)
+        self.assertIn('Needs improvement', page)
+        self.assertIn('Good meaning, but check the article.', page)
+        self.assertIn('The bus stop is very convenient for work.', page)
+
+        self.client.set_cookie('language', 'zh-CN')
+        zh_page = self.client.get('/learn/english?tab=vocabulary').get_data(as_text=True)
+        self.assertIn('用这个单词造句', zh_page)
+        self.assertIn('需要改进', zh_page)
+        self.assertIn('修改建议', zh_page)
+
+        # Advancing to a new word ignores stale sentence submissions for the old word.
+        ai.return_value = None
+        self.post('vocabulary/next', word_id=word.id)
+        count_before = learning.VocabularySentenceAttempt.query.count()
+        stale_resp = self.post('vocabulary/sentence', word_id=word.id, sentence='Stale sentence.')
+        self.assertEqual(stale_resp.location, '/learn/english?tab=vocabulary#ielts-vocabulary')
+        self.assertEqual(learning.VocabularySentenceAttempt.query.count(), count_before)

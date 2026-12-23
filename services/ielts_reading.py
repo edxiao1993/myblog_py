@@ -134,3 +134,50 @@ def reading_test(answers=None, passages=PASSAGES):
             tasks.append((instruction, items))
         sections.append((title, text.split('\n\n'), tasks))
     return sections, score if answers is not None else None
+
+
+def serialize_reading_test(test_id, sections, score=None):
+    passages_payload = []
+    total_questions = 0
+    for passage_number, (title, paragraphs, tasks) in enumerate(sections, start=1):
+        tasks_payload = []
+        for instruction, items in tasks:
+            items_payload = []
+            for item in items:
+                total_questions += 1
+                entry = {
+                    'number': item['number'],
+                    'name': item['name'],
+                    'prompt': item['prompt'],
+                    'input_type': 'choice' if item['choices'] else 'text',
+                    'choices': [{'value': value, 'label': label} for value, label in item['choices']],
+                }
+                if score is not None:
+                    entry.update(
+                        answer=item['answer'],
+                        correct_answer=item['key'],
+                        correct=item['correct'],
+                    )
+                items_payload.append(entry)
+            tasks_payload.append({
+                'instruction': instruction,
+                'first_question': items[0]['number'] if items else 0,
+                'last_question': items[-1]['number'] if items else 0,
+                'items': items_payload,
+            })
+        passages_payload.append({
+            'number': passage_number,
+            'title': title,
+            'paragraphs': paragraphs,
+            'tasks': tasks_payload,
+        })
+
+    payload = {
+        'test_id': test_id,
+        'time_limit_seconds': 3600,
+        'total_questions': total_questions,
+        'passages': passages_payload,
+    }
+    if score is not None:
+        payload['score'] = score
+    return payload

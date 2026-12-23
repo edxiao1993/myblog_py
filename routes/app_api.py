@@ -2,7 +2,10 @@ import json
 import logging
 from flask import Blueprint, Response, request, jsonify
 from database import db
+from models.english_learning import IeltsTest
 from models.secret_moment import SecretMoment
+from services import ielts_tests
+from services.ielts_reading import reading_test, serialize_reading_test
 from utils.jwt import jwt_required
 
 logger = logging.getLogger(__name__)
@@ -118,4 +121,102 @@ def api_delete_moment(moment_id):
     db.session.commit()
 
     return jsonify({'message': 'Secret moment deleted successfully'})
+
+
+def _resolve_owned_ielts_test(user_id, test_id):
+    """Return (test, error_response) for an owned IELTS test ID (0 = built-in default)."""
+    if isinstance(test_id, bool) or not isinstance(test_id, int) or not 0 <= test_id <= 2147483647:
+        return None, (jsonify({'error': 'Invalid test_id'}), 400)
+    if test_id == 0:
+        return None, None
+    test = IeltsTest.query.filter_by(user_id=user_id, id=test_id).filter(
+        IeltsTest.content.isnot(None)).first()
+    if test is None:
+        return None, (jsonify({'error': 'IELTS reading test not found'}), 404)
+    return test, None
+
+
+@bp.route('/ielts/reading', methods=['GET'])
+@jwt_required
+def api_ielts_reading_get():
+    """Return the authenticated user's IELTS reading test without answer keys."""
+    user_id = request.current_user.id
+    raw_test_id = request.args.get('test_id')
+    if raw_test_id is not None:
+        try:
+            parsed_id = int(raw_test_id)
+        except ValueError:
+            return jsonify({'error': 'Invalid test_id'}), 400
+        test, error = _resolve_owned_ielts_test(user_id, parsed_id)
+        if error:
+            return error
+    else:
+        test = ielts_tests.latest(user_id)
+
+    sections, _ = reading_test(passages=ielts_tests.passages(test))
+    payload = serialize_reading_test(test.id if test else 0, sections)
+    return jsonify(payload)
+
+
+@bp.route('/ielts/reading/check', methods=['POST'])
+@jwt_required
+def api_ielts_reading_check():
+    """Grade submitted IELTS reading answers against the specified (or latest) test."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Request body must be a JSON object'}), 400
+
+    raw_answers = data.get('answers')
+    if not isinstance(raw_answers, dict):
+        return jsonify({'error': 'answers must be a JSON object'}), 400
+
+    normalized_answers = {}
+    for key, value in raw_answers.items():
+        if not isinstance(key, str):
+            return jsonify({'error': 'Answer keys must be strings'}), 400
+        if value is None:
+            normalized_answers[key] = ''
+        elif isinstance(value, str):
+            normalized_answers[key] = value
+        else:
+            return jsonify({'error': 'Each answer must be a string'}), 400
+
+    user_id = request.current_user.id
+    if 'test_id' in data and data['test_id'] is not None:
+        test, error = _resolve_owned_ielts_test(user_id, data['test_id'])
+        if error:
+            return error
+    else:
+        test = ielts_tests.latest(user_id)
+
+    sections, score = reading_test(normalized_answers, ielts_tests.passages(test))
+    payload = serialize_reading_test(test.id if test else 0, sections, score=score)
+    return jsonify(payload)
+
+
+@bp.route('/ielts/reading/generate', methods=['POST'])
+@jwt_required
+def api_ielts_reading_generate():
+    """Trigger or poll background generation of a new IELTS reading test."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Request body must be a JSON object'}), 400
+
+    mode = data.get('mode', 'manual')
+    if mode not in ('manual', 'poll'):
+        return jsonify({'error': 'mode must be "manual" or "poll"'}), 400
+
+    test_id = data.get('test_id')
+    if isinstance(test_id, bool) or not isinstance(test_id, int) or not 0 <= test_id <= 2147483647:
+        return jsonify({'error': 'test_id must be a non-negative integer'}), 400
+
+    status, test = ielts_tests.request_test(request.current_user.id, test_id, mode)
+    if status == 'pending':
+        return jsonify({'status': 'pending'}), 202
+    if status != 'ready':
+        return jsonify({'status': status}), 200
+
+    sections, _ = reading_test(passages=ielts_tests.passages(test))
+    payload = serialize_reading_test(test.id if test else 0, sections)
+    return jsonify({'status': 'ready', **payload}), 200
 

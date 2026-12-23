@@ -691,6 +691,24 @@
     color: var(--app-primary);
 }
 
+.english-word-phonetic {
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--app-text-muted);
+    font-family: "SFMono-Regular", Menlo, Consolas, "DejaVu Sans", sans-serif;
+}
+
+.english-status-warn {
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: 600;
+}
+
+html[data-theme="dark"] .english-status-warn {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fde68a;
+}
+
 .english-word-def {
     font-size: 1.05rem;
     color: var(--app-text);
@@ -855,11 +873,95 @@ html[data-theme="dark"] .english-progress-pill {
     color: #cbd5e1;
 }
 
+/* Hero Summary & Inline Drawers */
+.english-hero-summary {
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--app-border);
+}
+
+.english-hero-drawers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: flex-start;
+}
+
+.english-hero-drawer {
+    flex: 0 1 auto;
+}
+
+.english-hero-drawer[open] {
+    flex-basis: 100%;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--app-radius-md);
+    border: 1px solid var(--app-border);
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.english-hero-drawer-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--app-text-secondary);
+    cursor: pointer;
+    list-style: none;
+    padding: 0.2rem 0;
+}
+
+.english-hero-drawer-summary::-webkit-details-marker {
+    display: none;
+}
+
+.english-hero-drawer-summary:hover {
+    color: var(--app-primary);
+}
+
+.english-hero-drawer-body {
+    margin-top: 0.75rem;
+}
+
+/* Unified IELTS Card Sections */
+.english-ielts-parts {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+}
+
+.english-ielts-part + .english-ielts-part {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--app-border);
+}
+
+.english-ielts-part[hidden] + .english-ielts-part {
+    padding-top: 0;
+    border-top: 0;
+}
+
+html[data-theme="dark"] .english-hero-drawer[open] {
+    background: rgba(15, 23, 42, 0.6);
+    border-color: var(--app-border);
+}
+
+html[data-theme="dark"] .english-hero-drawer-summary:hover {
+    color: #93c5fd;
+}
+
 /* Mobile Ergonomics */
 @media (max-width: 767.98px) {
     .english-tabs-bar {
         display: flex;
         width: 100%;
+    }
+
+    .english-hero-drawers {
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+
+    .english-hero-drawer-summary {
+        min-height: 36px;
     }
 
     .english-tab-link {
