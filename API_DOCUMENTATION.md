@@ -297,6 +297,18 @@ Example endpoint to verify token validity and read user profile data.
 
 ---
 
+### IELTS Reading — single-passage practice only
+
+Use `Authorization: Bearer <access_token>` for both requests. The app has no exam mode.
+
+- `GET /api/english/ielts/reading/practice/{passage}` with `passage` 1, 2 or 3 returns one passage from the user's latest test (built-in test ID `0` if none). This never generates a test.
+- Start a client-side countdown using `duration_seconds` (1200). Keep the returned `test_id` with the draft. Submit on completion or timeout.
+- `POST` to the same URL with JSON such as `{"test_id":0,"answers":{"q14":"G","q15":"D"}}` for passage 2. Use the returned question `name` as the key. Missing answers count as incorrect.
+
+Both responses contain `mode` (`practice`), `test_id`, `passage`, `duration_seconds`, `title`, `paragraphs`, `total` (13, 13 or 14), `score` (null before submission), and `groups`. Each group has `instruction` and `questions`. Questions contain `number`, `name`, `prompt` and `choices` (pairs of submission value and display text, or an empty array for text input). After submission, each question also contains `answer`, `key`, `correct` and, when available, `explanation`. Earlier generated tests may lack explanations. Reading scores are not persisted.
+
+Invalid submissions, exam mode or out-of-passage questions return 400. Missing/invalid tokens return 401. An unavailable or another user's test ID returns 404.
+
 ## 5. AI Conversation Sessions (DuckDB)
 
 These endpoints save, list, retrieve, search, and delete AI conversation sessions using a **create-once, append-incrementally** pattern.

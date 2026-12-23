@@ -20,7 +20,12 @@
         {% if word %}
         <div class="english-word-showcase mb-4">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <h3 class="english-word-term mb-0" lang="en">{{ word.word }}</h3>
+                <div class="d-flex flex-wrap align-items-baseline gap-2">
+                    <h3 class="english-word-term mb-0" lang="en">{{ word.word }}</h3>
+                    {% if word_phonetic %}
+                    <span class="english-word-phonetic" lang="en" aria-label="{{ _('Phonetic transcription') }}">{{ word_phonetic }}</span>
+                    {% endif %}
+                </div>
                 {% if word.completed %}
                 <span class="badge english-status-done">{{ _("Completed") }}</span>
                 {% endif %}
@@ -52,6 +57,52 @@
                 </div>
             </form>
             {% endif %}
+        </div>
+
+        <div class="english-vocab-exercise mb-4" id="vocabulary-sentence-practice">
+            <h4 class="english-callout-label mb-2">{{ _("Make your own sentence") }}</h4>
+            <p class="english-gentle-hint mb-3">{{ _("Write a sentence using “{word}” and get AI feedback.", word=word.word) }}</p>
+
+            {% if word_sentence %}
+            <div class="english-feedback-card mb-3">
+                <div class="english-saved-answer mb-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                        <h5 class="english-callout-label mb-0">{{ _("Your sentence") }}</h5>
+                        {% if word_sentence.feedback %}
+                        <span class="badge {{ 'english-status-done' if word_sentence.feedback.verdict == 'correct' else 'english-status-warn' }}">
+                            {{ _("Correct usage") if word_sentence.feedback.verdict == 'correct' else _("Needs improvement") }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    <p class="english-answer mb-0" lang="en">{{ word_sentence.sentence }}</p>
+                </div>
+                {% if word_sentence.feedback %}
+                <p class="mb-2" lang="en">{{ word_sentence.feedback.explanation }}</p>
+                <div class="english-sample-box">
+                    <h5 class="english-callout-label">{{ _("Suggestion") }}</h5>
+                    <p class="english-answer mb-0" lang="en">{{ word_sentence.feedback.suggestion }}</p>
+                </div>
+                {% else %}
+                <div class="english-notice-box">
+                    <p class="mb-2">{{ _("Feedback is unavailable. Your answer is saved.") }}</p>
+                    <form method="post" action="{{ url_for('.word_sentence_feedback') }}">
+                        {{ token() }}
+                        <input type="hidden" name="attempt_id" value="{{ word_sentence.id }}">
+                        <button class="btn btn-sm btn-outline-secondary">{{ _("Retry feedback") }}</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <form method="post" action="{{ url_for('.check_word_sentence') }}" class="english-vocab-sentence-form">
+                {{ token() }}
+                <input type="hidden" name="word_id" value="{{ word.id }}">
+                <label for="vocabulary-user-sentence" class="form-label small fw-semibold">{{ _("Try another sentence") if word_sentence else _("Your sentence") }}</label>
+                <textarea class="form-control mb-2" id="vocabulary-user-sentence" name="sentence" rows="2" maxlength="500"
+                          placeholder="{{ _('Write a sentence using this word…') }}" required></textarea>
+                <button class="btn {{ 'btn-outline-primary' if word_sentence else 'btn-primary' }}">{{ _("Check my sentence") }}</button>
+            </form>
         </div>
         {% endif %}
         <form method="post" action="{{ url_for('.next_word') }}">

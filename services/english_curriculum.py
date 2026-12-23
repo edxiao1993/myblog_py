@@ -191,3 +191,18 @@ VOCABULARY = {
          'We found a ___ between the invoice and the amount paid.'),
     ),
 }
+
+VOCABULARY_PHONETICS = {
+    'borrow': '/ˈbɒr.oʊ/',
+    'quiet': '/ˈkwaɪ.ət/',
+    'repair': '/rɪˈpeər/',
+    'enough': '/ɪˈnʌf/',
+    'convenient': '/kənˈviː.ni.ənt/',
+    'reliable': '/rɪˈlaɪ.ə.bəl/',
+    'afford': '/əˈfɔːrd/',
+    'consider': '/kənˈsɪd.ər/',
+    'nuance': '/ˈnjuː.ɑːns/',
+    'plausible': '/ˈplɔː.zə.bəl/',
+    'mitigate': '/ˈmɪt.ɪ.ɡeɪt/',
+    'discrepancy': '/dɪˈskrep.ən.si/',
+}

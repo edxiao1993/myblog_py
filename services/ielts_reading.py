@@ -113,10 +113,57 @@ Rather than demand a single design that excels on every measure, we might ask de
 ]
 
 
-def reading_test(answers=None, passages=PASSAGES):
+EXPLANATIONS = [
+    'The council had already opened the larger pool near the station.',
+    'The association wanted an empty plot, not a converted building.',
+    'Ellis is described as a gardener. No teaching position is mentioned.',
+    'Neighbours watered dry-region plants daily, which harmed some of them.',
+    'The schools would retain ownership and borrow plants for lessons.',
+    'The inspection findings are given, but the inspector is not identified.',
+    'Electricity cables ran through the service tunnel below the pool.',
+    'The technicians adapted the adjustable legs used for temporary stages.',
+    'Gutters carry drainage water towards the pump.',
+    'A curved recess lets children reach the bed from either end.',
+    'The volunteers turned the wooden model into benches.',
+    'Unbleached cotton strips cut glare and could be moved seasonally.',
+    'The labels describe rainfall in each plant’s natural habitat.',
+    'G describes how canal staff shortened closures without admitting more gravel.',
+    'D explains that software merged rapid impacts into one long event.',
+    'B links each visible collision in clear water to a sound in the headphones.',
+    'C explains that a full sampling bag diverts incoming material.',
+    'E compares sound absorption by sand with reflection by rock.',
+    'F describes canoe club members photographing exposed gravel banks.',
+    'A says the engineers originally wanted to record water passing through power station gates.',
+    'D shows why overlapping clicks made individual impacts hard to count.',
+    'E says exchanging instruments did not change the difference between sites.',
+    'F notes that photographs missed stones that passed straight through the area.',
+    'F identifies the measuring pole as the scale in the photographs.',
+    'G says the canal originally closed at a particular river height.',
+    'H says noise from bubbles obscured the weak signals from silt.',
+    'The opening paragraph explicitly questions which map is better when time is short.',
+    'The sketch reflects local judgements about landmarks and turns.',
+    'The two examples do not establish a general preference for verbal directions.',
+    'Extra landmarks help a walker recover after missing a turn.',
+    'Zooming only helps readers who know when to request more information.',
+    'The nurse is a hypothetical example, not evidence about how staff receive maps.',
+    'The writer calls for a separate test of unaided navigation a week later.',
+    'Scaffolding could hide the church that the sketch assumes is visible.',
+    'Crust colour lets a cook check progress rather than rely solely on elapsed time.',
+    'The centred screen can hide the destination’s proximity to a familiar square.',
+    'The nurse and student expect to use the same site for different lengths of time.',
+    'The writer argues that first visits, recall and detours need separate tests.',
+    'The overview should identify where simplifications make precise directions unreliable.',
+    'The writer recommends choosing details according to the purpose of the journey.',
+]
+
+
+def reading_test(answers=None, passages=PASSAGES, passage=0, explanations=EXPLANATIONS):
     sections = []
     number = score = 0
-    for title, text, groups in passages:
+    for index, (title, text, groups) in enumerate(passages, 1):
+        if passage and index != passage:
+            number += sum(len(questions) for _, _, questions in groups)
+            continue
         tasks = []
         for instruction, choices, questions in groups:
             items = []
@@ -130,7 +177,58 @@ def reading_test(answers=None, passages=PASSAGES):
                     correct = answer.casefold() == key.casefold()
                     score += correct
                     item.update(answer=answer, key=key, correct=correct)
+                    if passage and explanations:
+                        item['explanation'] = explanations[number - 1]
                 items.append(item)
             tasks.append((instruction, items))
         sections.append((title, text.split('\n\n'), tasks))
     return sections, score if answers is not None else None
+
+
+def serialize_reading_test(test_id, sections, passage, score=None):
+    passages_payload = []
+    total_questions = 0
+    for passage_number, (title, paragraphs, tasks) in enumerate(sections, start=passage):
+        tasks_payload = []
+        for instruction, items in tasks:
+            items_payload = []
+            for item in items:
+                total_questions += 1
+                entry = {
+                    'number': item['number'],
+                    'name': item['name'],
+                    'prompt': item['prompt'],
+                    'input_type': 'choice' if item['choices'] else 'text',
+                    'choices': [{'value': value, 'label': label} for value, label in item['choices']],
+                }
+                if score is not None:
+                    entry.update(
+                        answer=item['answer'],
+                        correct_answer=item['key'],
+                        explanation=item.get('explanation'),
+                        correct=item['correct'],
+                    )
+                items_payload.append(entry)
+            tasks_payload.append({
+                'instruction': instruction,
+                'first_question': items[0]['number'] if items else 0,
+                'last_question': items[-1]['number'] if items else 0,
+                'items': items_payload,
+            })
+        passages_payload.append({
+            'number': passage_number,
+            'title': title,
+            'paragraphs': paragraphs,
+            'tasks': tasks_payload,
+        })
+
+    payload = {
+        'test_id': test_id,
+        'mode': 'practice',
+        'time_limit_seconds': 1200,
+        'total_questions': total_questions,
+        'passages': passages_payload,
+    }
+    if score is not None:
+        payload['score'] = score
+    return payload

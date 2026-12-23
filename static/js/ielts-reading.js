@@ -1,6 +1,7 @@
 function initializeReading(reading, key, draft) {
     const form = reading.querySelector('#reading-test');
     const start = reading.querySelector('#reading-start');
+    const mode = reading.querySelector('#reading-mode');
     const fields = Array.from(form.querySelectorAll('[name^="q"]'));
     const clock = form.querySelector('#reading-time');
     const submit = form.querySelector('[type="submit"]');
@@ -17,6 +18,7 @@ function initializeReading(reading, key, draft) {
         error.hidden = true;
         submit.disabled = true;
         const body = new FormData(form);
+        body.set('passage', draft.passage ?? '0');
         fields.forEach(field => { field.disabled = true; });
         try {
             const response = await fetch(form.action, { method: 'POST', body });
@@ -32,7 +34,9 @@ function initializeReading(reading, key, draft) {
             retake.addEventListener('click', () => {
                 review.replaceWith(reading);
                 draft = null;
-                begin();
+                form.hidden = true;
+                reading.querySelector('#reading-intro').hidden = false;
+                mode.focus();
             });
         } catch {
             error.hidden = false;
@@ -55,7 +59,14 @@ function initializeReading(reading, key, draft) {
     function begin() {
         reading.querySelector('#reading-intro').hidden = true;
         form.hidden = false;
-        draft ??= { testId: form.elements.test_id.value, deadline: Date.now() + 3600000, answers: [] };
+        draft ??= { testId: form.elements.test_id.value, passage: mode.value,
+            deadline: Date.now() + (mode.value === '0' ? 60 : 20) * 60000, answers: [] };
+        mode.value = draft.passage ?? '0';
+        const practice = mode.value !== '0';
+        form.querySelectorAll('.reading-section').forEach(section => {
+            section.hidden = practice && section.id !== `passage-${mode.value}`;
+        });
+        form.querySelectorAll('a[href^="#passage-"]').forEach(link => { link.hidden = practice; });
         fields.forEach((field, index) => { field.value = draft.answers[index] ?? ''; });
         save();
         timer = setInterval(tick, 1000);
@@ -69,7 +80,7 @@ function initializeReading(reading, key, draft) {
             finish();
         }
     });
-    start.addEventListener('click', begin, { once: true });
+    start.addEventListener('click', begin);
     if (draft) begin();
 }
 

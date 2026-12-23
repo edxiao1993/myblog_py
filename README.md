@@ -476,8 +476,8 @@ would say, and receive feedback on relevance, coherence, vocabulary, and
 grammar. Responses and feedback are saved by account and prompt. Typed
 practice does not assess pronunciation or spoken fluency.
 
-Reading (Part 3) runs inline with three Academic passages, 40 questions and a
-60-minute timer. Only **Generate New Test** requests a new AI-generated set of
+Reading (Part 3) offers 20-minute single-passage practice with explanations
+and a 60-minute exam covering all three Academic passages and 40 questions. Only **Generate New Test** requests a new AI-generated set of
 speaking and reading questions. Opening IELTS or changing days does not refresh
 the test. Generation runs
 in the background; the previous or built-in set remains available if it fails.

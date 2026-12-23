@@ -8,13 +8,13 @@ from sqlalchemy.exc import IntegrityError
 from database import db
 from models.english_learning import IeltsTest
 from services import english_learning as learning
-from services.ielts_reading import CHOICE, FACTS, MATCH, PASSAGES, VIEWS, WORD
+from services.ielts_reading import CHOICE, EXPLANATIONS, FACTS, MATCH, PASSAGES, VIEWS, WORD, reading_test
 
 
 TASK = '''Create one original IELTS Academic practice test in English. Avoid the supplied recent topics.
 Return {"speaking": [["short topic", "question?"], ...], "reading": [passage, passage, passage]}.
 Exactly four speaking pairs: two personal interview questions, then two broader discussion questions.
-Each passage is an object with keys title, text, identify, complete, choice. Use three distinct general
+Each passage is an object with keys title, text, identify, complete, choice, explanations. Use three distinct general
 academic topics of increasing difficulty, the last presenting an argument. Write 8 substantial paragraphs
 of 95-105 words EACH per passage (760-840 words per passage, 2280-2520 total). Separate paragraphs with
 blank lines. Do not include titles in text. All answers must be JSON strings, including "TRUE" and "FALSE".
@@ -24,7 +24,8 @@ single paragraph letter A-H as answer. Passage 3: 6 statements about author view
 complete: 4 [sentence with one ___ blank, answer] pairs per passage; each answer must be ONE word copied from the text.
 choice: 4 [question, correct letter A-D, [option A, option B, option C, option D]] arrays per passage.
 No option letter prefixes. Verify every key, use varied answers and no ambiguous or duplicate questions.
-Do not include explanations, markdown or additional fields.'''
+explanations: array of 13, 13 and 14 short English strings respectively, one per question in identify,
+complete, choice order. Explain each answer using passage evidence. No markdown or additional fields.'''
 
 
 def _string(value, limit):
@@ -48,6 +49,7 @@ def validate_test(data):
         speaking.append((_string(title, 100), _string(prompt, 500)))
         seen.add(prompt.strip().casefold())
     passages = []
+    explanations = []
     formats = [(FACTS, ('TRUE', 'FALSE', 'NOT GIVEN')), (MATCH, tuple('ABCDEFGH')),
                (VIEWS, ('YES', 'NO', 'NOT GIVEN'))]
     for index, passage in enumerate(_rows(data['reading'], 3)):
@@ -85,17 +87,27 @@ def validate_test(data):
                     extra = [options]
                 questions.append((prompt, key, *extra))
             groups.append((label, values, questions))
+        explanations.extend(_string(reason, 500) for reason in _rows(passage['explanations'], 14 if index == 2 else 13))
         passages.append((title, text, groups))
     if len(seen) != 44 or len({p[0].casefold() for p in passages}) != 3:
         raise ValueError('Duplicate questions or topics')
     if not 2150 <= sum(len(p[1].split()) for p in passages) <= 2750:
         raise ValueError('Invalid total length')
-    return {'speaking': speaking, 'passages': passages}
+    return {'speaking': speaking, 'passages': passages, 'explanations': explanations}
 
 
 def latest(user_id):
     return IeltsTest.query.filter_by(user_id=user_id).filter(IeltsTest.content.isnot(None)).order_by(
         IeltsTest.id.desc()).first()
+
+
+def owned_test(user_id, test_id):
+    return IeltsTest.query.filter_by(user_id=user_id, id=test_id).filter(IeltsTest.content.isnot(None)).first()
+
+
+def reading_sections(test, passage, answers=None):
+    explanations = test.content.get('explanations') if test else EXPLANATIONS
+    return reading_test(answers, passages(test), passage, explanations)
 
 
 def prompts(test):

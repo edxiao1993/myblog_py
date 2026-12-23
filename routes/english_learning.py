@@ -6,9 +6,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import func, select
 
 from database import db
-from models.english_learning import IeltsTest
 from services import english_learning as learning, ielts_tests
-from services.ielts_reading import reading_test
 from utils.i18n import translate
 
 bp = Blueprint('english_learning', __name__, url_prefix='/learn/english')
@@ -28,8 +26,7 @@ def _owned_test(test_id):
         return None
     if not test_id or not 0 < test_id <= 2147483647:
         abort(404)
-    return IeltsTest.query.filter_by(user_id=current_user.id, id=test_id).filter(
-        IeltsTest.content.isnot(None)).first_or_404()
+    return ielts_tests.owned_test(current_user.id, test_id) or abort(404)
 
 
 def _prompt_test(key):
@@ -53,7 +50,7 @@ def _ielts_context(test, prompt_key=None):
                   .group_by(ielts_attempt.prompt_key))
     attempts = {row.prompt_key: row for row in ielts_attempt.query.filter(ielts_attempt.id.in_(latest_ids))}
 
-    sections, score = reading_test(passages=ielts_tests.passages(test))
+    sections, score = ielts_tests.reading_sections(test, 0)
     return dict(sections=sections, score=score, test_id=test.id if test else 0,
                 options=options, attempts=attempts, prompt_key=prompt_key)
 
@@ -63,13 +60,16 @@ def _render_hub(active_tab='everyday', prompt_key=None):
     user_id = current_user.id
     enrollment = db.session.get(learning.Enrollment, user_id)
     test = _prompt_test(prompt_key) if prompt_key else ielts_tests.latest(user_id)
+    word = learning.current_word(user_id)
     context = {
         **_ielts_context(test, prompt_key),
         'active_tab': active_tab,
         'ielts_url': url_for('.ielts_speaking'),
         'enrollment': enrollment,
         'word_available': enrollment is not None,
-        'word': learning.current_word(user_id),
+        'word': word,
+        'word_phonetic': learning.word_phonetic(word) if word else None,
+        'word_sentence': learning.latest_word_sentence(word.id, user_id) if word else None,
     }
 
     if enrollment is None:
@@ -136,7 +136,7 @@ def change_schedule():
 @bp.post('/prepare')
 def prepare():
     enrollment = db.get_or_404(learning.Enrollment, current_user.id)
-    learning.prepare(enrollment, first_on_demand=True)
+    learning.prepare(enrollment, on_demand=True)
     return redirect(url_for('.page'))
 
 
@@ -200,8 +200,13 @@ def ielts_test():
 @bp.post('/ielts-reading')
 def ielts_reading():
     test = _owned_test(request.form.get('test_id', type=int)) if 'test_id' in request.form else None
-    sections, score = reading_test(request.form, ielts_tests.passages(test))
-    return render_template('ielts_reading.html', sections=sections, score=score)
+    selected = request.form.get('passage', '0')
+    if selected not in ('0', '1', '2', '3'):
+        abort(400)
+    passage = int(selected)
+    sections, score = ielts_tests.reading_sections(test, passage, request.form)
+    total = sum(len(items) for _, _, tasks in sections for _, items in tasks)
+    return render_template('ielts_reading.html', sections=sections, score=score, passage=passage, total=total)
 
 
 @bp.route('/ielts-speaking', methods=['GET', 'POST'])
@@ -259,3 +264,36 @@ def check_word():
                             tab='vocabulary',
                             word_status=None if word.completed else 'retry',
                             _anchor='ielts-vocabulary'))
+
+
+@bp.post('/vocabulary/sentence')
+def check_word_sentence():
+    word = learning.VocabularyWord.query.filter_by(
+        user_id=current_user.id, id=request.form.get('word_id', type=int)).first_or_404()
+    sentence = request.form.get('sentence', '').strip()
+    if not 1 <= len(sentence) <= 500:
+        abort(400, translate('Write a sentence of up to 500 characters.'))
+    current = learning.current_word(current_user.id)
+    if current is None or word.id != current.id:
+        return redirect(url_for('.page', tab='vocabulary', _anchor='ielts-vocabulary'))
+    attempt = learning.VocabularySentenceAttempt(word_id=word.id, user_id=current_user.id, sentence=sentence)
+    db.session.add(attempt)
+    db.session.commit()
+    learning.check_word_sentence(attempt, word)
+    return redirect(url_for('.page', tab='vocabulary', _anchor='vocabulary-sentence-practice'))
+
+
+@bp.post('/vocabulary/sentence/feedback')
+def word_sentence_feedback():
+    attempt = learning.VocabularySentenceAttempt.query.filter_by(
+        id=request.form.get('attempt_id', type=int),
+        user_id=current_user.id,
+    ).first_or_404()
+    word = learning.VocabularyWord.query.filter_by(
+        user_id=current_user.id, id=attempt.word_id).first_or_404()
+    current = learning.current_word(current_user.id)
+    if current is None or word.id != current.id:
+        return redirect(url_for('.page', tab='vocabulary', _anchor='ielts-vocabulary'))
+    if attempt.feedback is None:
+        learning.check_word_sentence(attempt, word)
+    return redirect(url_for('.page', tab='vocabulary', _anchor='vocabulary-sentence-practice'))
