@@ -1,5 +1,5 @@
 {% macro token() %}<input type="hidden" name="csrf_token" value="{{ session.english_csrf }}">{% endmacro %}
-{% set part_titles = {1: _("Interview"), 2: _("Discussion"), 3: _("Reading")} %}
+{% set part_titles = {1: _("Interview"), 2: _("Discussion"), 3: _("Reading"), 4: _("Listening")} %}
 {% set selected = prompt_key %}
 {% set saved_attempts = attempts|default({selected: attempt|default(none)}) %}
 <section class="card shadow-xs english-ielts" data-test-id="{{ test_id }}" data-generate-url="{{ url_for('.ielts_test') }}"
@@ -36,6 +36,8 @@
             <div class="d-flex flex-column gap-3">
                 {% if part == 3 %}
                 {% include 'ielts_reading.html' %}
+                {% elif part == 4 %}
+                {% include 'ielts_listening.html' %}
                 {% else %}
                 {# Discussion uses IELTS Speaking Part 3 for feedback, but is second in this workspace. #}
                 {% set speaking_part = 1 if part == 1 else 3 %}

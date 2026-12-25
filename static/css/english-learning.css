@@ -933,6 +933,26 @@ html[data-theme="dark"] .english-progress-pill {
     gap: 1.75rem;
 }
 
+/* IELTS Listening */
+.english-listening-player {
+    padding: 1rem 1.1rem;
+    border-radius: var(--app-radius-md);
+    border: 1px solid var(--app-border);
+    background: var(--app-bg);
+}
+
+.english-listening-speed {
+    width: auto;
+    min-width: 5rem;
+}
+
+.english-listening-item {
+    padding: 0.9rem 1rem;
+    border-radius: var(--app-radius-sm);
+    border: 1px solid var(--app-border);
+    background: var(--app-card-bg);
+}
+
 .english-ielts-part + .english-ielts-part {
     padding-top: 1.75rem;
     border-top: 1px solid var(--app-border);

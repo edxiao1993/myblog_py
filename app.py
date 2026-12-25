@@ -68,6 +68,9 @@ def create_app():
         PI_MEMORY_HOUR=int(os.environ.get('PI_MEMORY_HOUR', '3')),
         NEWS_ENABLED=os.environ.get('NEWS_ENABLED', 'true').lower() in ('true', '1'),
         NEWS_DATA_DIR=os.path.join(app.root_path, 'data', 'news'),
+        PIPER_HOME=os.environ.get('PIPER_HOME', '/opt/piper'),
+        IELTS_AUDIO_DIR=os.path.abspath(os.environ.get(
+            'IELTS_AUDIO_DIR', os.path.join(app.root_path, 'data', 'ielts-audio'))),
         PI_MAX_UPLOAD_BYTES=int(os.environ.get('PI_MAX_UPLOAD_BYTES', str(200 * 1024 * 1024))),
     )
     os.makedirs(app.config['PI_WORKSPACE'], mode=0o700, exist_ok=True)
