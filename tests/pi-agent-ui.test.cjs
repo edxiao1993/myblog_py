@@ -109,11 +109,56 @@ function setup(fetch) {
   Object.assign(context.window.visualViewport,{height:800,offsetTop:0,scale:1});
   vm.createContext(context);
   const source = readFileSync('static/js/pi-agent.js', 'utf8').replace('  initialize();',
-    '  window.testUI = {event, assistantDetails, resetMessages, setToolsVisibility, setBusy, updateActivityDisplay, refreshHistory, fitMobileViewport, deleteConversation, bubble, render, openConversation, refreshFiles, setCurrent: id => { sid = id; started = true; }, current: () => sid};');
+    '  window.testUI = {event, assistantDetails, resetMessages, setToolsVisibility, setBusy, updateActivityDisplay, refreshHistory, fitMobileViewport, deleteConversation, bubble, render, openConversation, refreshFiles, uploadChosen, attached: () => attachments, setCurrent: id => { sid = id; started = true; }, current: () => sid};');
   vm.runInContext(source, context);
   context.window.testUI.setToolsVisibility(false);
   return {ui: context.window.testUI, get, window: context.window, document:context.document, history:context.history};
 }
+
+test('folder selection handles more than 20 files, skips secrets and resumes failed batches', async () => {
+  const calls = [], folder = 'uploads/' + 'a'.repeat(32) + '/资料';
+  const {ui,get} = setup(async (url, request) => {
+    assert.equal(url, '/api/pi/sessions/session/files');
+    calls.push(request.body);
+    if (calls.length === 2) throw new Error('offline');
+    return {ok:true,json:async () => ({folder})};
+  });
+  ui.setCurrent('session');
+  const picker = get('pi-folder-upload');
+  picker.files = [...Array.from({length:21},(_,i) => `资料/${i}/note.txt`), '资料/.env', '资料/.git/config', '资料/node_modules/a.js', '资料/dev.key']
+    .map(path => Object.assign(new File(['hi'], path.split('/').pop()), {webkitRelativePath:path}));
+  picker.onchange();
+  assert.equal(calls.length,0);
+  assert.equal(get('pi-attachments').children.length,1);
+  assert.match(get('pi-attachments').children[0].children[0].textContent, /资料.*21/);
+  await assert.rejects(ui.uploadChosen(), /offline/);
+  assert.equal(calls[0].getAll('files').length,20);
+  assert.equal(calls[0].getAll('relative_path')[0],'资料/0/note.txt');
+  await ui.uploadChosen();
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[2].getAll('relative_path'), ['资料/20/note.txt']);
+  assert.equal(calls[2].get('folder_id'),'a'.repeat(32));
+  assert.deepEqual(Array.from(ui.attached()), [folder]);
+});
+
+test('both drop targets collect nested folders, paginated entries and loose files without sending', async () => {
+  const {get} = setup(() => { throw new Error('Unexpected network request'); });
+  const file = name => ({isFile:true,name,file:resolve => resolve(new File(['x'],name))});
+  const directory = (name, batches) => ({isDirectory:true,name,createReader:() => ({readEntries:resolve => resolve(batches.shift() || [])})});
+  for (const [i,id] of ['pi-form','pi-files-collapse'].entries()) {
+    const roots = [directory('local', [[file('a')],[directory('nested', [[file('b')]])]]),file('note.txt')];
+    const event = {preventDefault(){},dataTransfer:{types:['Files'],items:roots.map(root => ({kind:'file',webkitGetAsEntry:() => root}))}};
+    const zone = get(id);
+    zone.ondragover(event);
+    assert.equal(zone.classList.contains('pi-drop-active'),true);
+    await zone.ondrop(event);
+    assert.equal(zone.classList.contains('pi-drop-active'),false);
+    assert.equal(get('pi-attachments').children.length,2*(i+1));
+    assert.match(get('pi-attachments').children[0].children[0].textContent,/local.*2 files/);
+  }
+  get('pi-attachments').children[0].children[1].onclick();
+  assert.equal(get('pi-attachments').children.length,3);
+});
 
 test('visible custom review messages render in their own sanitized chat bubble', () => {
   const {ui, get} = setup();

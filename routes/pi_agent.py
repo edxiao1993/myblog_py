@@ -171,7 +171,7 @@ def message(sid):
         for name in attachments:
             if not isinstance(name, str) or not name.startswith('uploads/'):
                 raise ValueError('Invalid attachment.')
-            agent.file_path(path, name)
+            agent.file_path(path, name, allow_folder=True)
     except (ValueError, FileNotFoundError) as exc:
         agent_event('request.rejected', logging.WARNING, **describe_error(exc))
         lock.close()
@@ -322,6 +322,14 @@ def files(sid):
     saved = []
     try:
         root = agent.conversation_files(path)
+        if 'relative_path' in request.form or 'folder_id' in request.form:
+            try:
+                saved, folder_path = agent.save_folder_batch(path, uploads, request.form.getlist('relative_path'),
+                                                            request.form.get('folder_id'))
+            except (ValueError, FileExistsError, NotADirectoryError):
+                return jsonify(error=_('Invalid folder upload path.')), 400
+            return jsonify(folder=folder_path, files=[{'path': p.relative_to(root).as_posix(), 'name': p.name,
+                                                      'size': p.stat().st_size} for p in saved]), 201
         for upload in uploads:
             # Unique names preserve previous uploads and avoid overwrite races.
             name = secure_filename(upload.filename or '') or 'attachment'

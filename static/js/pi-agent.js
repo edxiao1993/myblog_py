@@ -99,7 +99,7 @@
     streaming = value && activeStream;
     if (streaming) setActivity(t('Working…'));
     if (!value) { setActivity(''); runningTools.clear(); }
-    ['new', 'archive', 'mobile-archive', 'model', 'upload', 'search', 'save-prompt', 'custom-prompt-name', 'custom-prompt-text'].forEach(id => { el(id).disabled = value; });
+    ['new', 'archive', 'mobile-archive', 'model', 'upload', 'folder-upload', 'search', 'save-prompt', 'custom-prompt-name', 'custom-prompt-text'].forEach(id => { el(id).disabled = value; });
     el('input').disabled = value && !streaming;
     el('send').disabled = appending || (value && !streaming);
     el('thinking').disabled = value || optionLevels.length < 2;
@@ -508,6 +508,11 @@
       const pill = document.createElement('span');
       pill.className = `badge ${isOutput ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-primary border'} d-inline-flex align-items-center gap-1 py-1 px-2`;
       pill.textContent = isOutput ? '📥 ' : '📎 ';
+      if (/^uploads\/[a-f0-9]{32}\/[^/]+$/.test(path)) {
+        pill.textContent = '📁 ' + filename;
+        attachBox.append(pill);
+        return;
+      }
       const link = fileLink(path);
       if (isOutput) {
         link.title = t('Download {filename}', {filename});
@@ -611,7 +616,7 @@
     el('attachments').replaceChildren();
     const entries = [
       ...attachments.map(path => ({name: shortName(path.split('/').pop()), path})),
-      ...chosenFiles.map((file, index) => ({name: file.name, index}))
+      ...chosenFiles.map((item, index) => ({name: item.files ? t('📁 {name} ({count} files)', {name: item.name, count: item.files.length}) : item.name, index}))
     ];
     entries.forEach(item => {
       const pill = document.createElement('span');
@@ -656,6 +661,7 @@
       badge.textContent = isOutput ? t('Output') : t('Upload');
 
       const link = fileLink(file.path);
+      if (/^uploads\/[a-f0-9]{32}\//.test(file.path)) link.textContent = file.path.split('/').slice(2).join('/');
       link.className = 'fw-medium text-break text-decoration-none';
       const size = document.createElement('small');
       size.className = 'text-muted';
@@ -674,7 +680,7 @@
         attachBtn.textContent = t('+ Attach');
         attachBtn.disabled = busy;
         attachBtn.onclick = () => {
-          if (attachments.length + chosenFiles.length >= 20) { status('Attach up to 20 files.'); return; }
+          if (attachments.length + chosenFiles.length >= 20) { status('Attach up to 20 files or folders.'); return; }
           if (!attachments.includes(file.path)) attachments.push(file.path);
           renderAttachments();
         };
@@ -851,11 +857,108 @@
     } catch (error) { status(error.message); }
     finally { setBusy(false); }
   };
-  el('upload').onchange = () => {
-    const files = Array.from(el('upload').files);
-    if (files.length + attachments.length > 20) { el('upload').value = ''; status('Attach up to 20 files.'); return; }
-    chosenFiles = files; renderAttachments();
-  };
+  const batchLimit = () => Number(el('app').dataset.uploadLimit || 200) * 1024 * 1024 - 16384;
+  const skipPart = name => name.startsWith('.') || /^(node_modules|venv|__pycache__)$/i.test(name) || /\.(pem|key|p8|p12|pfx|pyc)$/i.test(name);
+  function queueFiles(entries) {
+    const incoming = [], folders = new Map();
+    let skipped = 0;
+    for (const {file, path} of entries) {
+      if (path && path.split('/').some(skipPart)) { skipped++; continue; }
+      if (file.size > batchLimit()) { status(t('File too large: {name}', {name: file.name})); return; }
+      if (!path) { incoming.push(file); continue; }
+      const name = path.split('/')[0];
+      if (!folders.has(name)) {
+        const folder = {name, files: [], offset: 0};
+        folders.set(name, folder); incoming.push(folder);
+      }
+      folders.get(name).files.push({file, path});
+    }
+    if (!incoming.length) { status('No eligible files found.'); return; }
+    if (attachments.length + chosenFiles.length + incoming.length > 20) { status('Attach up to 20 files or folders.'); return; }
+    chosenFiles.push(...incoming); renderAttachments();
+    status(skipped ? t('Skipped {count} hidden or excluded files.', {count: skipped}) : 'Ready');
+  }
+  for (const id of ['upload', 'folder-upload']) {
+    const input = el(id);
+    input.onchange = () => {
+      const files = Array.from(input.files); input.value = '';
+      if (!busy && files.length) queueFiles(files.map(file => ({file, path: file.webkitRelativePath})));
+    };
+  }
+  async function collectEntry(entry, prefix, entries) {
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+      entries.push({file, path: prefix ? prefix + entry.name : ''});
+    } else if (entry.isDirectory && !skipPart(entry.name)) {
+      const reader = entry.createReader();
+      while (true) {
+        const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+        if (!children.length) break;
+        for (const child of children) await collectEntry(child, prefix + entry.name + '/', entries);
+      }
+    }
+  }
+  for (const zone of [el('form'), el('files-collapse')]) {
+    zone.ondragover = event => {
+      if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+      event.preventDefault();
+      if (!busy) zone.classList.add('pi-drop-active');
+    };
+    zone.ondragleave = event => { if (!zone.contains(event.relatedTarget)) zone.classList.remove('pi-drop-active'); };
+    zone.ondrop = async event => {
+      if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+      event.preventDefault(); zone.classList.remove('pi-drop-active');
+      if (busy) return;
+      const transfer = event.dataTransfer;
+      const items = Array.from(transfer.items || []).filter(item => item.kind === 'file');
+      const entries = [];
+      setBusy(true); status('Reading dropped files…');
+      try {
+        // Capture handles synchronously before the browser clears the drag data.
+        const roots = items.map(item => item.webkitGetAsEntry?.() || item.getAsFile());
+        const folderNames = roots.filter(root => root?.isDirectory).map(root => root.name);
+        if (new Set(folderNames).size !== folderNames.length) { status('Drop folders with the same name separately.'); return; }
+        if (!items.length) roots.push(...transfer.files);
+        for (const root of roots) {
+          if (!root) throw new Error();
+          if (root.isDirectory || root.isFile) await collectEntry(root, '', entries);
+          else entries.push({file: root});
+        }
+        queueFiles(entries);
+      } catch { status('Unable to read the drop. Use the file or folder picker.'); }
+      finally { setBusy(false); }
+    };
+  }
+  async function uploadChosen() {
+    while (chosenFiles.length) {
+      const first = chosenFiles[0], form = new FormData();
+      let count = 0, size = 0;
+      if (first.files) {
+        if (first.folderId) form.append('folder_id', first.folderId);
+        while (count < 20 && first.offset + count < first.files.length) {
+          const {file, path} = first.files[first.offset + count];
+          if (count && size + file.size > batchLimit()) break;
+          form.append('files', file); form.append('relative_path', path);
+          size += file.size; count++;
+        }
+        status(t('Uploading {name}: {count}/{total}', {name: first.name, count: first.offset + count, total: first.files.length}));
+      } else {
+        for (const file of chosenFiles) {
+          if (file.files || (count && size + file.size > batchLimit())) break;
+          form.append('files', file); size += file.size; count++;
+        }
+      }
+      const uploaded = await (await api(`/sessions/${sid}/files`, form)).json();
+      if (first.files) {
+        first.folderId = uploaded.folder.split('/')[1]; first.offset += count;
+        if (first.offset < first.files.length) continue;
+        attachments.push(uploaded.folder); chosenFiles.shift();
+      } else {
+        attachments.push(...uploaded.files.map(file => file.path)); chosenFiles.splice(0, count);
+      }
+      renderAttachments();
+    }
+  }
   function resetConversation() {
     sid = ''; started = false; promptSnapshot = null; attachments = []; chosenFiles = [];
     resetMessages(); renderAttachments(); renderFiles([]); el('upload').value = ''; el('input').value = '';
@@ -926,11 +1029,7 @@
         sid = (await (await api('/sessions', selectedSettings())).json()).id;
         locationForConversation();
       }
-      if (chosenFiles.length) {
-        const form = new FormData(); chosenFiles.forEach(file => form.append('files', file));
-        const uploaded = await (await api(`/sessions/${sid}/files`, form)).json();
-        attachments.push(...uploaded.files.map(file => file.path)); chosenFiles = []; el('upload').value = ''; renderAttachments();
-      }
+      if (chosenFiles.length) await uploadChosen();
       const response = await api(`/sessions/${sid}/messages`, {message, settings: selectedSettings(), attachments});
       bubble('You', message, attachments); started = true; promptPreview();
       attachments = []; renderAttachments(); el('input').value = ''; autoExpandInput(); setBusy(true, true);

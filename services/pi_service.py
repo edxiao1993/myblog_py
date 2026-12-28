@@ -6,6 +6,7 @@ import logging
 import os
 from pathlib import Path
 import queue
+import re
 import signal
 import selectors
 import subprocess
@@ -242,7 +243,49 @@ class PiService:
             path.mkdir(parents=True, exist_ok=True, mode=0o700)
         return root
 
-    def file_path(self, folder, name):
+    def save_folder_batch(self, folder, uploads, paths, batch_id):
+        """Save one batch below an isolated, conversation-local upload directory."""
+        if len(paths) != len(uploads) or not paths:
+            raise ValueError('Invalid folder upload path.')
+        names = [path.split('/') for path in paths]
+        for parts in names:
+            if not 2 <= len(parts) <= 64 or parts[0] != names[0][0]:
+                raise ValueError('Invalid folder upload path.')
+            for part in parts:
+                if (not part or part.startswith('.') or '\\' in part or ':' in part or
+                        any(ord(c) < 32 for c in part) or len(part.encode()) > 255 or
+                        part.lower() in ('node_modules', 'venv', '__pycache__') or
+                        part.lower().endswith(('.pem', '.key', '.p8', '.p12', '.pfx', '.pyc'))):
+                    raise ValueError('Invalid folder upload path.')
+        root = self.conversation_files(folder)
+        if batch_id and not re.fullmatch('[a-f0-9]{32}', batch_id):
+            raise ValueError('Invalid folder upload path.')
+        base = root / 'uploads' / (batch_id or uuid.uuid4().hex)
+        if batch_id:
+            if base.is_symlink() or (base / names[0][0]).is_symlink() or not (base / names[0][0]).is_dir():
+                raise ValueError('Invalid folder upload path.')
+        else:
+            base.mkdir(mode=0o700)
+        saved = []
+        try:
+            for upload, parts in zip(uploads, names):
+                parent = base
+                for part in parts[:-1]:
+                    parent = parent / part
+                    if parent.is_symlink():
+                        raise ValueError('Invalid folder upload path.')
+                    parent.mkdir(mode=0o700, exist_ok=True)
+                destination = parent / parts[-1]
+                with destination.open('xb') as handle:
+                    saved.append(destination)
+                    upload.save(handle)
+        except (OSError, ValueError):
+            for path in saved:
+                path.unlink(missing_ok=True)
+            raise
+        return saved, (base / names[0][0]).relative_to(root).as_posix()
+
+    def file_path(self, folder, name, *, allow_folder=False):
         root = self.conversation_files(folder)
         relative = Path(name)
         if relative.is_absolute() or not relative.parts or relative.parts[0] not in ('uploads', 'outputs') or '..' in relative.parts:
@@ -250,7 +293,8 @@ class PiService:
         path = root / relative
         if any(part.is_symlink() for part in [path, *path.parents]):
             raise FileNotFoundError()
-        if not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
+        is_folder = allow_folder and re.fullmatch(r'uploads/[a-f0-9]{32}/[^/.][^/]*', name) and path.is_dir()
+        if not path.resolve().is_relative_to(root.resolve()) or not (path.is_file() or is_folder):
             raise FileNotFoundError()
         return path
 
@@ -456,7 +500,7 @@ class PiService:
             actual_message = message
             if attachments:
                 actual_message += '\n\nAttached files (read with your tools):\n' + '\n'.join(
-                    str(self.file_path(folder, name)) for name in attachments)
+                    str(self.file_path(folder, name, allow_folder=True)) for name in attachments)
             compact = bool(metadata.get('project')) and (message == '/compact' or message.startswith('/compact '))
             send({'id': 'prompt', 'type': 'compact', 'customInstructions': message[8:].strip()} if compact else
                  {'id': 'prompt', 'type': 'prompt', 'message': actual_message})

@@ -199,6 +199,15 @@ class LanguageTests(unittest.TestCase):
             self.assertIn('role="status" hidden', body)
             self.assertIn('#coding-session-tip[hidden]{display:none}', body)
 
+    def test_pi_folder_picker_and_drop_instructions(self):
+        for language, label, hint in [('en', 'Attach a local folder', 'Drop files or folders here'),
+                                      ('zh-CN', '添加本地文件夹', '将文件或文件夹拖到这里')]:
+            self.client.set_cookie('language', language)
+            body = self.client.get('/preview/pi_agent').get_data(as_text=True)
+            self.assertIn('id="pi-folder-upload" type="file" webkitdirectory multiple', body)
+            self.assertIn('aria-label="' + label + '"', body)
+            self.assertIn(hint, body)
+
     def test_pi_mobile_greeting_and_navigation_follow_browser_language(self):
         for language, greeting, placeholder, settings in [
                 ('en', 'What’s the plan for today?', 'Message Pi…', 'Settings'),

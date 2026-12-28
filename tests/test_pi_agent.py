@@ -575,6 +575,51 @@ for line in sys.stdin:
         self.login(2)
         self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_folder_batches_preserve_structure_and_attach_one_directory(self):
+        from io import BytesIO
+        sid = self.create()
+        endpoint = f'/api/pi/sessions/{sid}/files'
+        def batch(paths, **extra):
+            return self.client.post(endpoint, headers=self.headers, data={
+                'files': [(BytesIO(b'content'), 'note.txt') for _ in paths], 'relative_path': paths, **extra})
+        first = batch([f'资料/{i}/note.txt' for i in range(20)])
+        self.assertEqual(first.status_code, 201)
+        folder = first.json['folder']
+        token = folder.split('/')[1]
+        second = batch(['资料/notes/new.txt'], folder_id=token)
+        self.assertEqual(second.json['folder'], folder)
+        self.assertEqual(len(self.client.get(endpoint).json), 21)
+        with self.client.get(endpoint + '/' + folder + '/notes/new.txt') as response:
+            self.assertEqual(response.data, b'content')
+        self.assertEqual(self.client.get(endpoint + '/' + folder).status_code, 404)
+        result = self.client.post(f'/api/pi/sessions/{sid}/messages', headers=self.headers,
+                                  json={'message': 'Review', 'attachments': [folder]})
+        self.assertEqual(result.status_code, 200)
+        self.assertIn(b'hello', result.data)
+        self.assertEqual(self.client.get(f'/api/pi/sessions/{sid}').json[0]['attachments'], [folder])
+        self.assertEqual(batch(['资料/notes/new.txt'], folder_id=token).status_code, 400)
+        self.assertEqual(batch(['other/new.txt'], folder_id=token).status_code, 400)
+        self.login(2)
+        self.assertEqual(batch(['资料/secret.txt'], folder_id=token).status_code, 404)
+
+    def test_folder_upload_rejects_unsafe_names_and_symlinks(self):
+        from io import BytesIO
+        sid = self.create()
+        endpoint = f'/api/pi/sessions/{sid}/files'
+        def upload(path, **extra):
+            return self.client.post(endpoint, headers=self.headers, data={
+                'files': (BytesIO(b'data'), 'note.txt'), 'relative_path': path, **extra})
+        for path in ['../bad', '/absolute', 'docs/../bad', 'docs/dir\\bad', 'docs/.env', 'docs/.git/config',
+                     'docs/node_modules/file', 'docs/key.pem', 'docs//bad', 'docs/']:
+            self.assertEqual(upload(path).status_code, 400, path)
+        self.assertEqual(upload('docs/note.txt', folder_id='../bad').status_code, 400)
+        folder = upload('docs/note.txt').json['folder']
+        agent = PiService(self.app.config)
+        root = agent.conversation_files(agent.folder(User(1), sid))
+        (root / folder / 'link').symlink_to(root / 'outputs', target_is_directory=True)
+        self.assertEqual(upload('docs/link/bad', folder_id=folder.split('/')[1]).status_code, 400)
+        self.assertFalse((root / 'outputs/bad').exists())
+
     def test_duplicate_uploads_outputs_and_symlink_directory(self):
         from io import BytesIO
         sid = self.create()
