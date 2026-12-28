@@ -51,6 +51,20 @@ class IeltsTest(db.Model):
     content = db.Column(db.JSON(none_as_null=True))
 
 
+class IeltsListeningTest(db.Model):
+    __tablename__ = 'english_ielts_listening_test'
+    __table_args__ = (db.UniqueConstraint('user_id', 'previous_id'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    previous_id = db.Column(db.Integer, nullable=False)
+    issue_date = db.Column(db.Date, nullable=False)
+    started_at = db.Column(db.DateTime)
+    content = db.Column(db.JSON(none_as_null=True))
+    media_key = db.Column(db.String(80))
+    duration = db.Column(db.Float)
+
+
 class IeltsAttempt(db.Model):
     __tablename__ = 'english_ielts_attempt'
     __table_args__ = (db.Index('ix_english_ielts_user_prompt', 'user_id', 'prompt_key', 'id'),)

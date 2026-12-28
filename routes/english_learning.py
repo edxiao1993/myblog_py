@@ -1,12 +1,12 @@
 import secrets
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from flask import Blueprint, abort, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func, select
 
 from database import db
-from services import english_learning as learning, ielts_tests
+from services import english_learning as learning, ielts_listening, ielts_tests, piper_tts
 from utils.i18n import translate
 
 bp = Blueprint('english_learning', __name__, url_prefix='/learn/english')
@@ -41,6 +41,31 @@ def _prompt_test(key):
     return test
 
 
+def _owned_listening_test(test_id):
+    if test_id == 0:
+        return None
+    if not test_id or not 0 < test_id <= 2147483647:
+        abort(404)
+    test = ielts_listening.owned_test(current_user.id, test_id)
+    if test is None:
+        abort(404)
+    return test
+
+
+def _listening_context(listening_obj=None, *, answers=None):
+    listening_data, listening_score = ielts_listening.listening_test(answers, listening_obj)
+    listening_test_id = listening_obj.id if listening_obj else 0
+    audio_ready = ielts_listening.audio_file_for(listening_obj) is not None
+    return dict(
+        listening=listening_data,
+        listening_score=listening_score,
+        listening_test_id=listening_test_id,
+        listening_audio_ready=audio_ready,
+        listening_duration=listening_obj.duration if listening_obj else None,
+        listening_piper_available=piper_tts.is_available(),
+    )
+
+
 def _ielts_context(test, prompt_key=None):
     user_id = current_user.id
     options = ielts_tests.prompts(test)
@@ -51,8 +76,10 @@ def _ielts_context(test, prompt_key=None):
     attempts = {row.prompt_key: row for row in ielts_attempt.query.filter(ielts_attempt.id.in_(latest_ids))}
 
     sections, score = ielts_tests.reading_sections(test, 0)
+    listening_obj = ielts_listening.latest(user_id)
     return dict(sections=sections, score=score, test_id=test.id if test else 0,
-                options=options, attempts=attempts, prompt_key=prompt_key)
+                options=options, attempts=attempts, prompt_key=prompt_key,
+                **_listening_context(listening_obj))
 
 
 def _render_hub(active_tab='everyday', prompt_key=None):
@@ -207,6 +234,42 @@ def ielts_reading():
     sections, score = ielts_tests.reading_sections(test, passage, request.form)
     total = sum(len(items) for _, _, tasks in sections for _, items in tasks)
     return render_template('ielts_reading.html', sections=sections, score=score, passage=passage, total=total)
+
+
+@bp.get('/ielts-listening/audio/<int:test_id>')
+def ielts_listening_audio(test_id):
+    test = _owned_listening_test(test_id)
+    path = ielts_listening.audio_file_for(test)
+    if path is None:
+        abort(404)
+    response = send_file(path, mimetype='audio/mpeg', conditional=True)
+    response.cache_control.private = True
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.post('/ielts-listening')
+def ielts_listening_grade():
+    test = _owned_listening_test(request.form.get('test_id', type=int)) if 'test_id' in request.form else None
+    return render_template('ielts_listening.html', **_listening_context(test, answers=request.form))
+
+
+@bp.post('/ielts-listening/test')
+def ielts_listening_test():
+    mode = request.form.get('mode')
+    previous = request.form.get('test_id', type=int)
+    if mode in ('prepare_audio', 'poll_audio') and previous is not None:
+        test = _owned_listening_test(previous)
+        status = ielts_listening.prepare_audio(current_user.id, previous, start=(mode == 'prepare_audio'))
+        if status != 'ready':
+            return {'status': status}
+        return {'status': 'ready', 'html': render_template('ielts_listening.html', **_listening_context(test))}
+    if mode in ('manual', 'poll') and previous is not None:
+        status, test = ielts_listening.request_test(current_user.id, previous, mode)
+        if status != 'ready':
+            return {'status': status}
+        return {'status': 'ready', 'html': render_template('ielts_listening.html', **_listening_context(test))}
+    abort(400)
 
 
 @bp.route('/ielts-speaking', methods=['GET', 'POST'])

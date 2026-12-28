@@ -1,0 +1,151 @@
+<div id="listening"
+     class="english-listening"
+     data-listening-test-id="{{ listening_test_id }}"
+     data-listening-generate-url="{{ url_for('.ielts_listening_test') }}"
+     data-listening-audio-ready="{{ 'true' if listening_audio_ready else 'false' }}">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h4 class="h5 fw-bold mb-1" lang="en">{{ listening.title }}</h4>
+            <p class="small text-muted mb-0">
+                {{ _('Section {part} · {total} questions', part=listening.part, total=listening.total) }}
+                {% if listening_duration %} · {{ _('{seconds}s audio', seconds=listening_duration|round|int) }}{% endif %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" data-listening-generate>{{ _('Generate New Listening') }}</button>
+            <span class="small text-muted" role="status" data-listening-status></span>
+            <span class="small text-muted" data-listening-elapsed aria-hidden="true"></span>
+        </div>
+    </div>
+
+    {% if listening_score is not none %}
+    <div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <strong>{{ _('Listening score: {score}/{total}', score=listening_score, total=listening.total) }}</strong>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-listening-retake>{{ _('Practice again') }}</button>
+    </div>
+    {% endif %}
+
+    <div class="english-listening-player mb-4">
+        {% if listening_audio_ready %}
+        <audio id="listening-audio"
+               class="w-100"
+               controls
+               preload="metadata"
+               src="{{ url_for('.ielts_listening_audio', test_id=listening_test_id) }}">
+        </audio>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label for="listening-speed" class="small text-muted mb-0">{{ _('Playback speed') }}</label>
+                <select id="listening-speed" class="form-select form-select-sm english-listening-speed" data-listening-speed>
+                    <option value="0.85">0.85x</option>
+                    <option value="1" selected>1.0x</option>
+                    <option value="1.15">1.15x</option>
+                </select>
+            </div>
+            {% if listening_score is none %}
+            <label class="form-check form-switch mb-0 small d-inline-flex align-items-center gap-2">
+                <input class="form-check-input" type="checkbox" data-listening-exam-mode>
+                <span>{{ _('Exam mode (play once)') }}</span>
+            </label>
+            {% endif %}
+            {% if listening.script %}
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    data-listening-transcript-toggle
+                    aria-expanded="false"
+                    aria-controls="listening-transcript">{{ _('Show transcript') }}</button>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="english-notice-box d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <p class="mb-0 small">
+                {% if listening_piper_available %}
+                {{ _('Audio is not generated yet. Click Prepare audio to synthesize the recording with Piper.') }}
+                {% else %}
+                {{ _('Listening audio is unavailable because the local Piper converter is not configured on this server.') }}
+                {% endif %}
+            </p>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if listening_piper_available %}
+                <button type="button" class="btn btn-sm btn-primary" data-listening-prepare-audio>{{ _('Prepare audio') }}</button>
+                {% endif %}
+                {% if listening.script %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        data-listening-transcript-toggle
+                        aria-expanded="false"
+                        aria-controls="listening-transcript">{{ _('Show transcript') }}</button>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if listening.script %}
+    <div id="listening-transcript" class="english-callout english-callout-example mb-4" hidden>
+        <h5 class="english-callout-label mb-2">{{ _('Listening transcript') }}</h5>
+        <div class="d-flex flex-column gap-2" lang="en">
+            {% for entry in listening.script if entry.speaker %}
+            <p class="mb-0 small">
+                <strong class="me-1">
+                    {% if listening_test_id == 0 %}{{ 'Amy' if entry.speaker == 'F' else 'Ryan' }}
+                    {% else %}{{ _('Speaker A') if entry.speaker == 'F' else _('Speaker B') }}{% endif %}:
+                </strong>
+                <span>{{ entry.text }}</span>
+            </p>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('.ielts_listening_grade') }}" id="listening-form">
+        {% if listening_score is none %}
+        <input type="hidden" name="csrf_token" value="{{ session.english_csrf }}">
+        <input type="hidden" name="test_id" value="{{ listening_test_id }}">
+        {% endif %}
+
+        {% for instruction, items in listening.tasks %}
+        <div class="mb-4">
+            <h5 class="h6 fw-semibold mb-1">{{ _('Questions {first}–{last}', first=items[0].number, last=items[-1].number) }}</h5>
+            <p class="small text-muted mb-3">{{ _(instruction) }}</p>
+            <div class="d-flex flex-column gap-2">
+                {% for item in items %}
+                <div class="english-listening-item">
+                    <label class="fw-medium d-block" {% if listening_score is none %}for="{{ item.name }}"{% endif %} lang="en">
+                        {{ item.number }}. {{ item.prompt }}
+                    </label>
+                    {% if item.choices and item.choices[0][0] != item.choices[0][1] %}
+                    <ol type="A" class="mt-2 mb-0 small" lang="en">
+                        {% for value, text in item.choices %}<li>{{ text }}</li>{% endfor %}
+                    </ol>
+                    {% endif %}
+                    {% if listening_score is not none %}
+                    <div id="{{ item.name }}" class="mt-2 text-break {{ 'text-success' if item.correct else 'text-danger' }}">
+                        {{ '✓' if item.correct else '✗' }} {{ _('Your answer: {answer}', answer=item.answer or _('Unanswered')) }}
+                        {% if not item.correct %}<br>{{ _('Correct answer: {answer}', answer=item.key) }}{% endif %}
+                    </div>
+                    {% if item.explanation %}
+                    <p class="small mt-2 mb-0"><strong>{{ _('Explanation') }}:</strong> <span lang="en">{{ item.explanation }}</span></p>
+                    {% endif %}
+                    {% elif item.choices %}
+                    <select class="form-select mt-2" name="{{ item.name }}" id="{{ item.name }}">
+                        <option value="">—</option>
+                        {% for value, text in item.choices %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+                    </select>
+                    {% else %}
+                    <input class="form-control mt-2" id="{{ item.name }}" name="{{ item.name }}" maxlength="80" autocomplete="off" spellcheck="false">
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+
+        {% if listening_score is none %}
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="submit" class="btn btn-primary">{{ _('Submit listening answers') }}</button>
+            <span role="alert" class="text-danger small" data-listening-error hidden>{{ _('Could not submit answers. Please try again.') }}</span>
+        </div>
+        {% endif %}
+    </form>
+</div>

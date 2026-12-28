@@ -89,16 +89,53 @@ function initializeReading(reading, key, draft) {
     if (!panel) return;
     const key = `ielts-reading-v1:${panel.querySelector('#reading').dataset.user}`;
     const t = message => window.AppI18n.t(message);
-    let draft, pendingHtml, pollTimer, busy = false;
+    const MAX_POLL_MS = 390000;
+    const FETCH_TIMEOUT_MS = 20000;
+    let draft, pendingHtml, pollTimer, elapsedTimer, deadlineTimer, activeController, pollStartedAt = 0, busy = false;
     try { draft = JSON.parse(sessionStorage.getItem(key)); } catch { /* Storage unavailable. */ }
 
     const workspace = () => panel.querySelector('.english-ielts');
     const button = () => panel.querySelector('[data-generate-test]');
     const status = message => { panel.querySelector('[data-test-status]').textContent = message; };
+    const elapsedEl = () => panel.querySelector('[data-test-elapsed]');
     const active = () => panel.querySelector('#reading-test:not([hidden])');
     const hasReply = () => Array.from(panel.querySelectorAll('textarea')).some(field => field.value.trim());
 
+    function stopProgress() {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null;
+        clearTimeout(deadlineTimer);
+        deadlineTimer = null;
+        pollStartedAt = 0;
+        const el = elapsedEl();
+        if (el) el.textContent = '';
+    }
+
+    function startProgress() {
+        if (!pollStartedAt) {
+            pollStartedAt = Date.now();
+            status(t('Generating a new test. You can keep practicing.'));
+            deadlineTimer = setTimeout(() => {
+                clearTimeout(pollTimer);
+                pollTimer = null;
+                if (activeController) activeController.abort();
+                stopProgress();
+                status(t('Could not generate a new test. Your current test is still available.'));
+                button().disabled = false;
+            }, MAX_POLL_MS);
+        }
+        const renderElapsed = () => {
+            const el = elapsedEl();
+            if (!el) return;
+            const seconds = Math.max(0, Math.floor((Date.now() - pollStartedAt) / 1000));
+            el.textContent = seconds > 0 ? `(${seconds}s)` : '';
+        };
+        renderElapsed();
+        if (!elapsedTimer) elapsedTimer = setInterval(renderElapsed, 1000);
+    }
+
     function display(html, saved = null) {
+        stopProgress();
         const selected = panel.querySelector('[data-ielts-filter].is-active')?.dataset.ieltsFilter;
         const next = new DOMParser().parseFromString(html, 'text/html').querySelector('.english-ielts');
         if (!next) throw new Error();
@@ -114,15 +151,22 @@ function initializeReading(reading, key, draft) {
         if (busy || pollTimer) return;
         busy = true;
         button().disabled = true;
-        if (mode === 'manual') status(t('Generating a new test. You can keep practicing.'));
+        if (mode === 'manual') startProgress();
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        activeController = controller;
+        const fetchTimer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : null;
         try {
             const body = new URLSearchParams({ mode, test_id: id,
                 csrf_token: panel.querySelector('[name="csrf_token"]').value });
-            const response = await fetch(workspace().dataset.generateUrl, { method: 'POST', body });
+            const options = controller ? { method: 'POST', body, signal: controller.signal } : { method: 'POST', body };
+            const response = await fetch(workspace().dataset.generateUrl, options);
             if (!response.ok || response.redirected) throw new Error();
             const result = await response.json();
             if (result.status === 'pending') {
-                status(t('Generating a new test. You can keep practicing.'));
+                startProgress();
+                if (Date.now() - pollStartedAt >= MAX_POLL_MS) {
+                    throw new Error();
+                }
                 pollTimer = setTimeout(() => {
                     pollTimer = null;
                     request('poll', id);
@@ -130,6 +174,7 @@ function initializeReading(reading, key, draft) {
                 return;
             }
             if (result.status !== 'ready') throw new Error();
+            stopProgress();
             if (mode === 'restore') {
                 display(result.html, draft);
             } else if (active() || hasReply() || workspace().dataset.prompt) {
@@ -141,9 +186,18 @@ function initializeReading(reading, key, draft) {
                 status(t('Your new test is ready.'));
             }
         } catch {
+            stopProgress();
+            if (mode === 'restore') {
+                const startBtn = panel.querySelector('#reading-start');
+                if (startBtn) startBtn.disabled = false;
+                draft = null;
+                initializeReading(panel.querySelector('#reading'), key, null);
+            }
             status(mode === 'restore' ? t('Could not restore your test. Reload to try again.') :
                 t('Could not generate a new test. Your current test is still available.'));
         } finally {
+            clearTimeout(fetchTimer);
+            if (activeController === controller) activeController = null;
             busy = false;
             button().disabled = Boolean(pollTimer);
         }
