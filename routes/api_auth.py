@@ -6,65 +6,11 @@ from utils.jwt import (
     verify_refresh_token,
     revoke_refresh_token,
 )
-from database import db
 from models.user import User
 
 logger = logging.getLogger(__name__)
 
 bp = Blueprint('api_auth', __name__)
-
-
-@bp.route('/register', methods=['POST'])
-def api_register():
-    """
-    Sign up a new user via API and return access + refresh tokens.
-
-    Request:  {"username": "...", "email": "...", "password": "..."}
-    Response: {
-        "access_token":  "<jwt>",
-        "refresh_token": "<opaque_token>",
-        "token_type":    "Bearer",
-        "expires_in":    3600,
-        "user":          {"id": 1, "username": "...", "email": "..."}
-    }
-    """
-    data = request.get_json(silent=True) or {}
-    username = (data.get('username') or '').strip()
-    email = (data.get('email') or '').strip()
-    password = data.get('password') or ''
-
-    if not username or not email or not password:
-        return jsonify({'error': 'username, email, and password are required'}), 400
-
-    if User.query.filter_by(username=username).first():
-        logger.warning("API registration failed: username '%s' already exists", username)
-        return jsonify({'error': 'Username already exists'}), 409
-
-    if User.query.filter_by(email=email).first():
-        logger.warning("API registration failed: email '%s' already registered", email)
-        return jsonify({'error': 'Email already registered'}), 409
-
-    user = User(username=username, email=email)
-    user.set_password(password)
-    db.session.add(user)
-    db.session.commit()
-
-    logger.info("API user registered: '%s' (id=%d)", username, user.id)
-
-    access_token = generate_access_token(user.id)
-    refresh_token = generate_refresh_token(user.id)
-
-    return jsonify({
-        'access_token': access_token,
-        'refresh_token': refresh_token,
-        'token_type': 'Bearer',
-        'expires_in': 3600,
-        'user': {
-            'id': user.id,
-            'username': user.username,
-            'email': user.email,
-        }
-    }), 201
 
 
 @bp.route('/login', methods=['POST'])

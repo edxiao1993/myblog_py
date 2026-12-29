@@ -90,7 +90,7 @@ def create_app():
 
     @login_manager.user_loader
     def load_user(user_id):
-        return db.session.get(User, int(user_id))
+        return User.load_by_session_id(user_id)
 
     # Force HTTPS in production
     @app.before_request

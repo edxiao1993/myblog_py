@@ -256,6 +256,9 @@
                     {% endif %}
                     <a class="nav-link" href="{{ url_for('moments.moments') }}">{{ _('Secret Moments') }}</a>
                     <a class="nav-link" href="{{ url_for('ai_sessions.sessions_list') }}">{{ _('AI Sessions') }}</a>
+                    {% if current_user.is_authenticated and current_user.username == 'kevin' %}
+                    <a class="nav-link" href="{{ url_for('user_manager.index') }}">{{ _('User Manager') }}</a>
+                    {% endif %}
                 </div>
                 <form action="{{ url_for('i18n_language') }}" method="post" class="d-flex align-items-center gap-2 me-3 my-2 my-lg-0">
                     <input type="hidden" name="csrf_token" value="{{ language_csrf }}">
@@ -276,7 +279,6 @@
                         <a class="nav-link btn btn-sm btn-outline-light px-3 py-1 my-1 my-lg-0" href="{{ url_for('auth.logout') }}">{{ _('Logout') }}</a>
                     {% else %}
                         <a class="nav-link" href="{{ url_for('auth.login') }}">{{ _('Login') }}</a>
-                        <a class="nav-link btn btn-sm btn-primary text-white px-3 py-1 ms-lg-2 my-1 my-lg-0" href="{{ url_for('auth.register') }}">{{ _('Register') }}</a>
                     {% endif %}
                 </div>
             </div>

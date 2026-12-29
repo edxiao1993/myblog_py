@@ -17,10 +17,14 @@ def _utcnow():
 
 def generate_access_token(user_id):
     """Generate a short-lived JWT access token (1 hour)"""
+    from models.user import User
+
     now = datetime.now(timezone.utc)
+    user = db.session.get(User, user_id)
     payload = {
         'user_id': user_id,
         'type': 'access',
+        'pwd': user.auth_version() if user else '',
         'exp': now + ACCESS_TOKEN_EXPIRY,
         'iat': now,
     }
@@ -59,7 +63,13 @@ def verify_access_token(token):
         )
         if payload.get('type') != 'access':
             return None
-        return db.session.get(User, payload['user_id'])
+        user = db.session.get(User, payload['user_id'])
+        if user is None:
+            return None
+        token_pwd = payload.get('pwd')
+        if not isinstance(token_pwd, str) or not secrets.compare_digest(user.auth_version(), token_pwd):
+            return None
+        return user
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
         return None
 
