@@ -715,3 +715,16 @@ test('streaming pauses when user scrolls or opens a tool card, and resumes on se
   controller.close();
   await sendPromise;
 });
+
+test('coding agent renders formatted date-time on user messages', () => {
+  const {ui, messages} = setup();
+  const ts = new Date(2026, 11, 29, 18, 42).getTime();
+  ui.render({role: 'user', content: 'Check tests', timestamp: ts});
+  ui.render({role: 'assistant', content: 'All good.'});
+  const userCard = messages.children[0];
+  const timeEl = userCard.children.find(c => c.tagName === 'time' && c.className === 'coding-user-time');
+  assert.ok(timeEl, 'expected <time class="coding-user-time"> on user message');
+  assert.equal(timeEl.textContent, '2026-12-29 18:42');
+  const assistantCard = messages.children[1];
+  assert.equal(assistantCard.children.find(c => c.tagName === 'time'), undefined);
+});

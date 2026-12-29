@@ -76,6 +76,15 @@ class HomeRoutesTests(unittest.TestCase):
             self.assertIn('href="/posts"', body)
             self.assertIn(label, body)
             self.assertNotIn('href="/about"', body)
+            # Secret Moments is merged under the Posts tab bar rather than a separate navbar link
+            self.assertNotIn('href="/moments/"', body)
+
+        posts_page = self.client.get('/posts').get_data(as_text=True)
+        self.assertIn('class="news-tabs-bar"', posts_page)
+        self.assertIn('href="/moments/"', posts_page)
+        moments_page = self.client.get('/moments/').get_data(as_text=True)
+        self.assertIn('class="news-tabs-bar"', moments_page)
+        self.assertIn('href="/posts"', moments_page)
 
     def test_login_and_create_redirect_to_correct_pages(self):
         with self.client.session_transaction() as session:

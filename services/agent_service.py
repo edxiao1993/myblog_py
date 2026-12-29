@@ -744,7 +744,7 @@ class AgentService:
             _atomic_write(run_dir / 'meta.json', json.dumps(run_meta, ensure_ascii=False))
             _atomic_write(folder / 'active_run.json', json.dumps(run_meta, ensure_ascii=False))
             emit('status', {'run_id': run_id, 'status': 'running', 'stage': 'thinking'})
-            emit_raw({'type': 'api_user_message', 'message': message_content})
+            emit_raw({'type': 'api_user_message', 'message': message_content, 'timestamp': run_meta['created_at']})
             for event in self.pi_service.run(folder, message_content, lock,
                     user_message_meta={'id': run_meta['user_message_id'], 'run_id': run_id,
                                        'status': 'completed', 'created_at': run_meta['created_at']},
@@ -753,7 +753,8 @@ class AgentService:
                 kind = event.get('type')
                 if kind == 'message_end' and event.get('message', {}).get('role') == 'user':
                     if user_echo_seen:
-                        emit_raw({'type': 'api_user_message', 'message': self._text(event['message'])})
+                        emit_raw({'type': 'api_user_message', 'message': self._text(event['message']),
+                                  'timestamp': event['message'].get('timestamp') or _utcnow_iso()})
                     user_echo_seen = True
                 if kind != 'done':
                     emit_raw(event)

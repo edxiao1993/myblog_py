@@ -381,7 +381,7 @@ class PiService:
                 raise BusyError('Pi is no longer running. Send your message again.')
             with (folder / 'inbox.jsonl').open('a') as handle:
                 handle.write(json.dumps({'id': uuid.uuid4().hex, 'message': message}) + '\n')
-            self.save(folder, {'role': 'user', 'content': message})
+            self.save(folder, {'role': 'user', 'content': message, 'timestamp': int(time.time() * 1000)})
         agent_event('prompt.queued', session_id=folder.name)
 
     def working_directory(self, folder):
@@ -486,7 +486,7 @@ class PiService:
                 process.stdin.write((json.dumps(command) + '\n').encode())
                 process.stdin.flush()
 
-            saved = {'role': 'user', 'content': message}
+            saved = {'role': 'user', 'content': message, 'timestamp': int(time.time() * 1000)}
             if attachments:
                 saved['attachments'] = attachments
             if user_message_meta:

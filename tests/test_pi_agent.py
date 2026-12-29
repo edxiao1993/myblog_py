@@ -266,7 +266,7 @@ for line in sys.stdin:
 
     def test_page_and_archive(self):
         for endpoint in ['main.index', 'news.index', 'english_learning.page', 'moments.moments',
-                         'ai_sessions.sessions_list', 'auth.logout']:
+                         'ai_sessions.sessions_list', 'user_manager.index', 'auth.logout']:
             self.app.add_url_rule('/test/' + endpoint, endpoint, lambda: '')
         response = self.client.get('/pi-agent')
         self.assertEqual(response.status_code, 200)
@@ -682,7 +682,7 @@ for line in sys.stdin:
 
     def test_pi_agent_page_rendering_and_mobile_layout(self):
         for endpoint in ['main.index', 'news.index', 'english_learning.page', 'moments.moments',
-                         'ai_sessions.sessions_list', 'auth.logout', 'auth.login', 'auth.register']:
+                         'ai_sessions.sessions_list', 'user_manager.index', 'auth.logout', 'auth.login']:
             if endpoint not in self.app.view_functions:
                 self.app.add_url_rule('/test/' + endpoint, endpoint, lambda: '')
         response = self.client.get('/pi-agent')
