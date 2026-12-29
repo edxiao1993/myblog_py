@@ -74,7 +74,16 @@
     body.dataset.markdown = text;
     body.innerHTML = DOMPurify.sanitize(marked.parse(text));
   }
-  function messageCard(role, text) {
+  function formatMessageTime(value) {
+    if (value == null || value === '') return '';
+    const date = typeof value === 'number'
+      ? new Date(value < 1e12 ? value * 1000 : value)
+      : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+  function messageCard(role, text, timestamp = null) {
     const card = document.createElement('div');
     card.className = 'border rounded p-2 mb-2' + (role === 'user' ? ' coding-user-message' : '');
     if (role !== 'user') {
@@ -82,7 +91,17 @@
     }
     const body = document.createElement('div'); body.className = 'coding-markdown';
     updateMarkdown(body, text); card.append(body);
-    if (role !== 'user') copyButton(card, () => body.dataset.markdown);
+    if (role === 'user') {
+      const timeText = formatMessageTime(timestamp);
+      if (timeText) {
+        const timeEl = document.createElement('time');
+        timeEl.className = 'coding-user-time';
+        timeEl.textContent = timeText;
+        card.append(timeEl);
+      }
+    } else {
+      copyButton(card, () => body.dataset.markdown);
+    }
     el('messages').append(card);
     return body;
   }
@@ -185,7 +204,7 @@
       if (block.type === 'toolCall') tool(block.id, block.name, JSON.stringify(block.arguments, null, 2));
     }
     if (content(message)) {
-      messageCard(message.role, content(message));
+      messageCard(message.role, content(message), message.role === 'user' ? (message.timestamp ?? message.created_at ?? null) : null);
     }
   }
   function setSidebar(open) {
@@ -361,7 +380,7 @@
           if (!frame.startsWith('data: ')) continue;
           const event = JSON.parse(frame.slice(6));
           if (event.type === 'api_user_message' && showUser) {
-            newTurn(); messageCard('user', event.message);
+            newTurn(); messageCard('user', event.message, event.timestamp ?? event.created_at ?? null);
           }
           activityEvent(event);
           if (event.type === 'message_update' && event.assistantMessageEvent?.type === 'text_delta') {
@@ -386,7 +405,7 @@
       appending = true; setBusy(true);
       try {
         await api('/sessions/' + sid + '/append', {message});
-        messageCard('user', message); resumeFollowing();
+        messageCard('user', message, Date.now()); resumeFollowing();
         if (el('message').value.trim() === message) el('message').value = '';
         el('status').textContent = t('Message queued for Pi.');
       } finally { appending = false; setBusy(busy); }
@@ -398,7 +417,7 @@
         sid = (await (await api('/sessions', {...settings(), project})).json()).id;
         await history(); setBusy(true);
       }
-      newTurn(); messageCard('user', message); resumeFollowing();
+      newTurn(); messageCard('user', message, Date.now()); resumeFollowing();
       const response = await api('/sessions/' + sid + '/messages', {message, settings: settings()});
       running = true; setBusy(true);
       if (el('message').value.trim() === message) el('message').value = '';

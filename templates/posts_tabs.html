@@ -1,0 +1,19 @@
+{% set is_moments = active_posts_tab == 'moments' %}
+<div class="mb-4">
+    <nav class="news-tabs-bar" aria-label="{{ _('Posts views') }}">
+        <a class="news-tab-link {{ 'is-active' if not is_moments else '' }}" href="{{ url_for('main.index') }}" {% if not is_moments %}aria-current="page"{% endif %}>
+            <span>{{ _('Posts') }}</span>
+            {% if not is_moments and posts is defined %}
+                <span class="news-tab-count">{{ posts|length }}</span>
+            {% endif %}
+        </a>
+        <a class="news-tab-link {{ 'is-active' if is_moments else '' }}" href="{{ url_for('moments.moments') }}" {% if is_moments %}aria-current="page"{% endif %}>
+            <span>{{ _('Secret Moments') }}</span>
+            {% if is_moments and pagination is defined and pagination.total is defined %}
+                <span class="news-tab-count">{{ pagination.total }}</span>
+            {% elif is_moments and moments is defined %}
+                <span class="news-tab-count">{{ moments|length }}</span>
+            {% endif %}
+        </a>
+    </nav>
+</div>

@@ -366,7 +366,6 @@
                     <nav class="pi-mobile-navigation d-md-none border-top mt-3 pt-3" aria-label="{{ _('Navigation') }}">
                         <a href="{{ url_for('coding_agent.page') }}">{{ _('Coding Agent') }}</a>
                         <a href="{{ url_for('main.index') }}">{{ _('Posts') }}</a>
-                        <a href="{{ url_for('moments.moments') }}">{{ _('Secret Moments') }}</a>
                         <a href="{{ url_for('ai_sessions.sessions_list') }}">{{ _('AI Sessions') }}</a>
                         <form action="{{ url_for('i18n_language') }}" method="post" class="my-2">
                             <input type="hidden" name="csrf_token" value="{{ language_csrf }}">

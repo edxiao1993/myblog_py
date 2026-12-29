@@ -734,3 +734,17 @@ test('expanding a tool card pauses streaming scroll, and sending a message jumps
   await get('pi-form').onsubmit({preventDefault() {}});
   assert.equal(messages.scrollTop, 1400);
 });
+
+test('user messages display formatted date-time on send and history load', () => {
+  const ts = new Date(2026, 11, 29, 18, 35).getTime();
+  const {get, ui} = setup();
+  ui.bubble('You', 'Saved prompt', [], ts);
+  ui.bubble('Assistant', 'Saved reply');
+  const messages = get('pi-messages');
+  const userRow = messages.children[0];
+  const metaHtml = userRow.children[0].children[0].innerHTML;
+  assert.match(metaHtml, /2026-12-29 18:35/);
+  assert.match(metaHtml, /pi-msg-time/);
+  const assistantRow = messages.children[1];
+  assert.doesNotMatch(assistantRow.children[0].children[0].innerHTML, /pi-msg-time/);
+});

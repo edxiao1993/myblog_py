@@ -522,7 +522,17 @@
     });
   }
 
-  function bubble(role, text, attached = []) {
+  function formatMessageTime(value) {
+    if (value == null || value === '') return '';
+    const date = typeof value === 'number'
+      ? new Date(value < 1e12 ? value * 1000 : value)
+      : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function bubble(role, text, attached = [], timestamp = null) {
     const isUser = role === 'You';
     const section = document.createElement('section');
     section.className = `pi-msg-row d-flex ${isUser ? 'justify-content-end' : 'justify-content-start'} mb-3`;
@@ -533,7 +543,9 @@
     const meta = document.createElement('div');
     meta.className = `small text-muted mb-1 ${isUser ? 'pe-1' : 'ps-1 d-flex align-items-center gap-2'}`;
     if (isUser) {
-      meta.innerHTML = `<span class="fw-semibold">${t('You')}</span> <span class="pi-avatar">👤</span>`;
+      const timeText = formatMessageTime(timestamp);
+      const timeHtml = timeText ? ` <time class="pi-msg-time">${timeText}</time>` : '';
+      meta.innerHTML = `<span class="fw-semibold">${t('You')}</span>${timeHtml} <span class="pi-avatar">👤</span>`;
     } else {
       meta.innerHTML = `<span class="pi-avatar-ai">🤖</span> <span class="fw-bold text-dark">${t('Pi Agent')}</span>`;
     }
@@ -742,7 +754,12 @@
         if (message.role === 'toolResult') tool(message.toolCallId, message.toolName, content(message));
         else if (['user', 'assistant'].includes(message.role)) {
           if (content(message) || (message.role === 'assistant' && message.attachments?.length)) {
-            bubble(message.role === 'user' ? 'You' : 'Assistant', content(message) || '', message.attachments);
+            bubble(
+              message.role === 'user' ? 'You' : 'Assistant',
+              content(message) || '',
+              message.attachments,
+              message.role === 'user' ? (message.timestamp ?? message.created_at ?? null) : null
+            );
           }
           if (message.role === 'assistant') { thoughts.clear(); assistantDetails(message); }
         }
@@ -1011,7 +1028,7 @@
       try {
         await api(`/sessions/${sid}/append`, {message: text});
         resumeFollowing();
-        bubble('You', text);
+        bubble('You', text, [], Date.now());
         if (el('input').value.trim() === text) { el('input').value = ''; autoExpandInput(); }
         status('Message queued for Pi.');
       } catch (error) { status(error.message); }
@@ -1031,7 +1048,7 @@
       }
       if (chosenFiles.length) await uploadChosen();
       const response = await api(`/sessions/${sid}/messages`, {message, settings: selectedSettings(), attachments});
-      bubble('You', message, attachments); started = true; promptPreview();
+      bubble('You', message, attachments, Date.now()); started = true; promptPreview();
       attachments = []; renderAttachments(); el('input').value = ''; autoExpandInput(); setBusy(true, true);
       reader = response.body.getReader();
       const decoder = new TextDecoder(); let pending = '', doneEvent = false;
