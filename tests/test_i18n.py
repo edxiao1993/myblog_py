@@ -45,6 +45,16 @@ class LanguageTests(unittest.TestCase):
             token = session['language_csrf']
         return self.client.post('/language', data={'language': language, 'csrf_token': token, 'next': next_page})
 
+    def test_history_loading_indicator_on_both_agent_pages(self):
+        for language, label in [('en', 'Loading conversation…'), ('zh-CN', '正在加载会话……')]:
+            self.client.set_cookie('language', language)
+            for agent in ('pi', 'coding'):
+                with self.subTest(agent=agent, language=language):
+                    body = self.client.get(f'/preview/{agent}_agent').get_data(as_text=True)
+                    self.assertIn(f'id="{agent}-loading" class="conversation-loading" role="status" hidden', body)
+                    self.assertIn(f'<span>{label}</span>', body)
+                    self.assertIn('prefers-reduced-motion: reduce', body)
+
     def test_shared_theme_is_available_on_all_pages_in_both_languages(self):
         pages = ['index', 'post', 'create', 'moments', 'add_moment', 'login', 'ai_sessions', 'ai_session_detail', 'pi_agent', 'coding_agent']
         for language in ('en', 'zh-CN'):

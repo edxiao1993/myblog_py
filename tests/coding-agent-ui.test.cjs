@@ -468,6 +468,45 @@ test('grouped thinking and tools can be copied together and collapsed', async ()
   assert.match(copied[0],/Reasoning/); assert.match(copied[0],/output 9/);
 });
 
+test('Coding history reuses settings only for the same project and model, and reload bypasses reuse', async () => {
+  let requests = 0, details = 0, model = '', project = '/one';
+  const {ui,get} = setup(async url => {
+    let data;
+    if (url.includes('/projects')) data = {path:project,folders:[]};
+    else if (url.includes('/options')) { requests++; data = {models:[],levels:['high'],commands:[]}; }
+    else if (url.endsWith('/detail')) { details++; data = {session:{settings:{model,thinking:'high'}},messages:[]}; }
+    else data = [{id:'saved',project,title:'History'}];
+    return {ok:true,json:async () => data};
+  });
+  const open = () => get('coding-history').children[0].children[0].onclick({detail:0});
+  await ui.browse(project);
+  await open(); await open();
+  assert.equal(details,2); assert.equal(requests,1);
+  assert.equal(get('coding-thinking').value,'high');
+  model = 'other/model'; await open(); assert.equal(requests,2);
+  get('coding-command').value = 'reload'; await get('coding-command').onchange();
+  assert.equal(requests,3);
+  project = '/two'; await ui.browse(project); await open();
+  assert.equal(requests,5);
+});
+
+test('Coding Agent hides the history spinner after a failed request', async () => {
+  const {ui, get} = setup(async url => {
+    if (url.endsWith('/detail')) throw new Error('Offline');
+    const data = url.includes('/projects') ? {path:'/project', folders:[]} : url.includes('/options')
+      ? {models:[], levels:[], commands:[]} : [{id:'saved', project:'/project', title:'History'}];
+    return {ok:true, json:async () => data};
+  });
+  await ui.browse('/project');
+  get('coding-sidebar-toggle').onclick();
+  const opening = get('coding-history').children[0].children[0].onclick({detail:0});
+  assert.equal(get('coding-sidebar').dataset.mobileOpen, 'false');
+  assert.equal(get('coding-loading').hidden, false);
+  await opening;
+  assert.equal(get('coding-loading').hidden, true);
+  assert.equal(get('coding-status').textContent, 'Offline');
+});
+
 test('history opens even when loading saved model options fails', async () => {
   const {ui,get,messages} = setup(async url => {
     if (url.includes('/options')) throw new Error('Options unavailable');
@@ -641,7 +680,10 @@ test('opening history highlights the active conversation and resets on new chat'
   assert.equal(rows.length, 2);
   const btn1 = rows[0].children[0], btn2 = rows[1].children[0];
   assert.equal(btn1['aria-current'], undefined);
-  await btn1.onclick({detail:0});
+  const opening = btn1.onclick({detail:0});
+  assert.equal(get('coding-loading').hidden, false);
+  await opening;
+  assert.equal(get('coding-loading').hidden, true);
   assert.equal(get('coding-sidebar').dataset.mobileOpen, 'false');
   assert.equal(btn1['aria-current'], 'true');
   assert.equal(btn2['aria-current'], 'false');

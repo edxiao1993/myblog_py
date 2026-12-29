@@ -484,6 +484,7 @@
 
             <!-- Chat Stream / Message Box -->
             <div class="pi-stream-shell">
+                {% with agent='pi' %}{% include 'conversation_loading.html' %}{% endwith %}
                 <div id="pi-messages" tabindex="0" class="card border shadow-xs p-3 mb-2 flex-grow-1" role="log" aria-label="{{ _('Conversation') }}" aria-live="polite"></div>
                 <div id="pi-empty-state" class="pi-empty-state d-md-none">
                     <div class="pi-welcome-mark" aria-hidden="true">π</div>
@@ -575,5 +576,5 @@
 <script id="pi-presets" type="application/json">{{ presets|tojson }}</script>
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/purify.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/pi-agent.js', v='20261126-folder-upload') }}" defer></script>
+<script src="{{ url_for('static', filename='js/pi-agent.js', v='20261127-history-speed') }}" defer></script>
 {% endblock %}

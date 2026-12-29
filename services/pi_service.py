@@ -8,6 +8,7 @@ from pathlib import Path
 import queue
 import re
 import signal
+import stat
 import selectors
 import subprocess
 import threading
@@ -301,13 +302,17 @@ class PiService:
     def files(self, folder):
         root = self.conversation_files(folder)
         files = []
-        for path in root.rglob('*'):
-            name = path.relative_to(root).as_posix()
-            try:
-                safe = self.file_path(folder, name)
-            except FileNotFoundError:
-                continue
-            files.append({'path': name, 'name': path.name, 'size': safe.stat().st_size})
+        # Validate the conversation root once. Walk by directory descriptor so
+        # neither directory symlinks nor file symlinks can expose outside files.
+        for directory, _, names, fd in os.fwalk(root, follow_symlinks=False):
+            relative = Path(directory).relative_to(root)
+            for name in names:
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    files.append({'path': (relative / name).as_posix(), 'name': name, 'size': info.st_size})
         return sorted(files, key=lambda item: item['path'])
 
     def create(self, user, data=None):

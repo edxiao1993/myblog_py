@@ -620,6 +620,19 @@ for line in sys.stdin:
         self.assertEqual(upload('docs/link/bad', folder_id=folder.split('/')[1]).status_code, 400)
         self.assertFalse((root / 'outputs/bad').exists())
 
+    def test_listing_validates_root_once_and_skips_symlinks(self):
+        agent = PiService(self.app.config)
+        folder = agent.folder(User(1), self.create())
+        root = agent.conversation_files(folder)
+        nested = root / 'uploads' / 'nested'
+        nested.mkdir()
+        (nested / 'safe.txt').write_text('safe')
+        (nested / 'link').symlink_to(Path(self.temp.name) / 'prompt.txt')
+        (root / 'outputs' / 'outside').symlink_to(Path(self.temp.name), target_is_directory=True)
+        with patch.object(agent, 'conversation_files', wraps=agent.conversation_files) as check:
+            self.assertEqual(agent.files(folder), [{'name':'safe.txt', 'path':'uploads/nested/safe.txt', 'size':4}])
+            check.assert_called_once_with(folder)
+
     def test_duplicate_uploads_outputs_and_symlink_directory(self):
         from io import BytesIO
         sid = self.create()

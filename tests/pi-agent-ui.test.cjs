@@ -97,6 +97,7 @@ function setup(fetch) {
     return elements.get(id);
   };
   get('pi-presets').textContent = '{}';
+  get('pi-model').selectedOptions = [];
   class MockURL extends URL {
     static createObjectURL() { return 'blob:mock'; }
     static revokeObjectURL() {}
@@ -608,7 +609,10 @@ test('opening conversation restores output attachments and adds download pills t
   };
 
   const {ui, get} = setup(mockFetch);
-  await ui.openConversation('sess-restored');
+  const opening = ui.openConversation('sess-restored');
+  assert.equal(get('pi-loading').hidden, false);
+  await opening;
+  assert.equal(get('pi-loading').hidden, true);
 
   const messages = get('pi-messages');
   const pills = messages.querySelectorAll('.badge');
@@ -617,6 +621,40 @@ test('opening conversation restores output attachments and adds download pills t
   const link = outputPills[0].querySelector('a');
   assert.equal(link.textContent, 'data.xlsx');
   assert.equal(link.getAttribute('data-path'), 'outputs/data.xlsx');
+});
+
+test('Pi history reads fresh messages but reuses recent settings and scrolls in a batch', async () => {
+  let details = 0, options = 0, reads = 0;
+  const {ui, get} = setup(async url => {
+    if (url.includes('/options')) {
+      options++;
+      return {ok:true, json:async () => ({models:[], levels:['low','high']})};
+    }
+    details++;
+    return {ok:true, json:async () => ({session:{title:'Saved', settings:{model:details === 3 ? 'other' : 'same', thinking:'high', prompt:'general'}},
+      files:[], messages:Array.from({length:100}, () => ({role:'assistant',content:'test'}))})};
+  });
+  Object.defineProperty(get('pi-messages'), 'scrollHeight', {get() { reads++; return 2000; }});
+  await ui.openConversation('one');
+  assert.ok(reads < 15, `Unexpected layout reads: ${reads}`);
+  await ui.openConversation('two');
+  assert.equal(details, 2);
+  assert.equal(options, 1);
+  assert.equal(get('pi-thinking').value, 'high');
+  await ui.openConversation('three');
+  assert.equal(options, 2);
+  assert.match(get('pi-status').textContent, /Conversation restored/);
+});
+
+test('Pi history loading indicator clears on failure without losing the previous view', async () => {
+  const {ui, get} = setup(async () => { throw new Error('Offline'); });
+  ui.setCurrent('original');
+  const opening = ui.openConversation('unavailable');
+  assert.equal(get('pi-loading').hidden, false);
+  await opening;
+  assert.equal(get('pi-loading').hidden, true);
+  assert.equal(ui.current(), 'original');
+  assert.equal(get('pi-status').textContent, 'Offline');
 });
 
 test('deduplicates attachments by full path so same-named files across distinct paths both render', () => {

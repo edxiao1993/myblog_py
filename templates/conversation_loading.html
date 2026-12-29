@@ -1,0 +1,23 @@
+<style>
+.conversation-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    padding: 1rem;
+    background: var(--app-card-bg);
+    color: var(--app-text-secondary);
+    border-radius: var(--app-radius-lg);
+}
+.conversation-loading[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .conversation-loading .spinner-border { animation: none; }
+}
+</style>
+<div id="{{ agent }}-loading" class="conversation-loading" role="status" hidden>
+    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+    <span>{{ _('Loading conversation…') }}</span>
+</div>

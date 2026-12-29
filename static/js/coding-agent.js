@@ -254,21 +254,22 @@
       let clickTimer, editing = false, lastTap = 0;
       const open = run(async () => {
         if (busy || editing) return;
-        setBusy(true);
+        setBusy(true); setSidebar(false); el('loading').hidden = false;
         try {
           const detail = await (await api('/sessions/' + item.id + '/detail')).json();
-          sid = item.id; updateActiveSession(); setSidebar(false); el('messages').replaceChildren(); newTurn();
+          sid = item.id; updateActiveSession(); el('messages').replaceChildren(); newTurn();
           followOutput = true; touchingMessages = false; touchGesture = false; lastScrollTop = 0;
           const active = detail.active_run;
           const current = active ? detail.messages.findIndex(message => message.id === active.user_message_id) : -1;
           (current < 0 ? detail.messages : detail.messages.slice(0, current)).forEach(render);
+          el('loading').hidden = true;
           if (active) {
             running = true; setBusy(true);
             await consumeStream(await api('/sessions/' + sid + '/runs/' + active.id + '/events'), true);
             running = false; await history();
           }
-          await options(detail.session.settings.model, detail.session.settings.thinking);
-        } finally { running = false; setBusy(false); }
+          await options(detail.session.settings.model, detail.session.settings.thinking, true);
+        } finally { el('loading').hidden = true; running = false; setBusy(false); }
       });
       remove.onclick = run(async () => {
         clearTimeout(clickTimer);
@@ -339,8 +340,14 @@
       };
     }
   }
-  async function options(model = '', thinking = '') {
-    const data = await (await api('/options?project=' + encodeURIComponent(project) + '&model=' + encodeURIComponent(model))).json();
+  let recentOptions;
+  async function options(model = '', thinking = '', reuse = false) {
+    const url = '/options?project=' + encodeURIComponent(project) + '&model=' + encodeURIComponent(model);
+    if (!reuse || recentOptions?.url !== url || Date.now() >= recentOptions.expires) {
+      const data = await (await api(url)).json();
+      recentOptions = {url, data, expires: Date.now() + 60000};
+    }
+    const data = recentOptions.data;
     el('model').replaceChildren(new Option(t('Pi default'), ''));
     data.models.forEach(m => el('model').add(new Option(m.provider + '/' + m.id, m.provider + '/' + m.id))); el('model').value = model;
     el('thinking').replaceChildren(new Option(t('Pi default'), ''));

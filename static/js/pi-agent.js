@@ -333,7 +333,9 @@
     el('jump-latest').hidden = followOutput || nearBottom();
   }
 
+  let restoringHistory = false;
   function followMessages() {
+    if (restoringHistory) return;
     if (followOutput && !touchingMessages) {
       el('messages').scrollTop = el('messages').scrollHeight;
       lastScrollTop = el('messages').scrollTop;
@@ -715,8 +717,13 @@
     }
   }
 
-  async function loadOptions(model = '', thinking = '') {
-    const options = await (await api(`/options?model=${encodeURIComponent(model)}`)).json();
+  let recentOptions;
+  async function loadOptions(model = '', thinking = '', reuse = false) {
+    if (!reuse || recentOptions?.model !== model || Date.now() >= recentOptions.expires) {
+      const data = await (await api(`/options?model=${encodeURIComponent(model)}`)).json();
+      recentOptions = {model, data, expires: Date.now() + 60000};
+    }
+    const options = recentOptions.data;
     optionModels = options.models; optionLevels = options.levels;
     el('model').replaceChildren(new Option(t('Pi default') + (!model && options.current_model ? ` (${options.current_model})` : ''), ''));
     const groups = new Map();
@@ -736,11 +743,12 @@
 
   async function openConversation(id) {
     if (busy) return;
-    setBusy(true); status('Loading conversation…');
+    setBusy(true); el('status-line').hidden = true; el('loading').hidden = false;
     try {
       const detail = await (await api(`/sessions/${id}/detail`)).json();
       sid = id; started = detail.messages.length > 0; attachments = []; chosenFiles = []; el('upload').value = ''; el('input').value = '';
       autoExpandInput();
+      restoringHistory = true;
       resetMessages(); renderAttachments();
       el('title').textContent = detail.session.title;
       const settings = detail.session.settings;
@@ -778,12 +786,14 @@
         }
       }
       renderFiles(detail.files); locationForConversation(); renderHistory();
-      await loadOptions(settings.model, settings.thinking);
-      updateBadges();
+      restoringHistory = false; followMessages();
+      el('loading').hidden = true; el('status-line').hidden = false;
+      status('Loading Pi settings…');
+      await loadOptions(settings.model, settings.thinking, true);
       status('Conversation restored. Send a message to continue with Pi’s saved context.');
       el('input').placeholder = t('Continue this conversation…');
     } catch (error) { status(error.message); }
-    finally { setBusy(false); }
+    finally { restoringHistory = false; el('loading').hidden = true; el('status-line').hidden = false; setBusy(false); }
   }
 
   function event(record) {

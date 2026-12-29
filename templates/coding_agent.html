@@ -45,6 +45,7 @@ html[data-theme="dark"] .coding-history-btn[aria-current="true"]{background:#1e3
 <label>{{ _('Command') }} <select id="coding-command" class="form-select form-select-sm"></select></label>
 </div>
 <div class="coding-conversation mb-2">
+{% with agent='coding' %}{% include 'conversation_loading.html' %}{% endwith %}
 <div id="coding-messages" class="card p-3" role="log" aria-label="{{ _('Conversation') }}"></div>
 <p id="coding-session-tip" class="text-muted text-center p-3" role="status" hidden>{{ _('Send a message below to start working with Pi.') }}</p>
 <button id="coding-jump-latest" type="button" class="btn" aria-label="{{ _('Jump to latest') }}" title="{{ _('Jump to latest') }}" aria-controls="coding-messages" hidden><span aria-hidden="true">↓</span></button>
@@ -68,5 +69,5 @@ html[data-theme="dark"] .coding-history-btn[aria-current="true"]{background:#1e3
 </dialog></div>
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/purify.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/coding-agent.js', v='20261125-active-tools') }}" defer></script>
+<script src="{{ url_for('static', filename='js/coding-agent.js', v='20261127-history-speed') }}" defer></script>
 {% endblock %}
