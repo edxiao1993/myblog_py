@@ -15,15 +15,8 @@
                     <label for="password" class="form-label small fw-semibold text-secondary">{{ _('Password') }}</label>
                     <input type="password" class="form-control" id="password" name="password" required>
                 </div>
-                <button type="submit" class="btn btn-primary w-100 py-2 shadow-xs mb-3">{{ _('Login') }}</button>
+                <button type="submit" class="btn btn-primary w-100 py-2 shadow-xs">{{ _('Login') }}</button>
             </form>
-
-            <div class="text-center pt-3 border-top">
-                <p class="small text-muted mb-0">
-                    {{ _('Don\'t have an account?') }}
-                    <a href="{{ url_for('auth.register') }}" class="fw-semibold text-decoration-none">{{ _('Register here') }}</a>
-                </p>
-            </div>
         </div>
     </div>
 </div>

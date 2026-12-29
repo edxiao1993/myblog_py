@@ -26,7 +26,7 @@ class HomeRoutesTests(unittest.TestCase):
         init_i18n(self.app)
         login = LoginManager(self.app)
         login.login_view = 'auth.login'
-        login.user_loader(lambda uid: db.session.get(User, int(uid)))
+        login.user_loader(User.load_by_session_id)
         register_blueprints(self.app)
         with self.app.app_context():
             db.create_all()
@@ -35,9 +35,10 @@ class HomeRoutesTests(unittest.TestCase):
             db.session.add(user)
             db.session.add(Post(id=1, title='Existing personal post', content='Original post content'))
             db.session.commit()
+            user_session_id = user.get_id()
         self.client = self.app.test_client()
         with self.client.session_transaction() as session:
-            session['_user_id'] = '1'
+            session['_user_id'] = user_session_id
             session['_fresh'] = True
 
     def tearDown(self):

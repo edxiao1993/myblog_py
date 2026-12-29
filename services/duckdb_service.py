@@ -86,6 +86,20 @@ def close_duckdb_connection():
             _global_conn = None
 
 
+def delete_user_sessions(user_id):
+    """Delete all archived AI sessions and their messages for a user."""
+    if not _is_dev():
+        path = os.path.realpath(os.environ.get('DUCKDB_PATH', 'data/ai_sessions.duckdb'))
+        if not os.path.exists(path):
+            return
+    with _connection() as conn:
+        conn.execute(
+            "DELETE FROM ai_messages WHERE session_id IN (SELECT session_id FROM ai_sessions WHERE user_id = ?)",
+            [user_id],
+        )
+        conn.execute("DELETE FROM ai_sessions WHERE user_id = ?", [user_id])
+
+
 def _init_schema(conn):
     """Initializes tables and indexes for AI sessions and messages."""
     conn.execute("""

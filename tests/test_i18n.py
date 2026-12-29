@@ -20,7 +20,7 @@ class LanguageTests(unittest.TestCase):
         login.user_loader(lambda uid: self.user)
         init_i18n(self.app)
         endpoints = ['news.index', 'main.index', 'main.create_post', 'moments.moments',
-                     'english_learning.page', 'ai_sessions.sessions_list', 'pi_agent.page', 'coding_agent.page', 'main.view_post', 'moments.add_moment', 'auth.login', 'auth.register', 'auth.logout']
+                     'english_learning.page', 'ai_sessions.sessions_list', 'pi_agent.page', 'coding_agent.page', 'main.view_post', 'moments.add_moment', 'auth.login', 'auth.logout']
         for endpoint in endpoints:
             self.app.add_url_rule('/test/' + endpoint, endpoint, lambda: '')
         @self.app.get('/preview/<name>')
@@ -46,7 +46,7 @@ class LanguageTests(unittest.TestCase):
         return self.client.post('/language', data={'language': language, 'csrf_token': token, 'next': next_page})
 
     def test_shared_theme_is_available_on_all_pages_in_both_languages(self):
-        pages = ['index', 'post', 'create', 'moments', 'add_moment', 'login', 'register', 'ai_sessions', 'ai_session_detail', 'pi_agent', 'coding_agent']
+        pages = ['index', 'post', 'create', 'moments', 'add_moment', 'login', 'ai_sessions', 'ai_session_detail', 'pi_agent', 'coding_agent']
         for language in ('en', 'zh-CN'):
             self.client.set_cookie('language', language)
             for page in pages:
@@ -237,7 +237,7 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers['Location'], '/preview/login?next=%2F')
         self.assertIn('Max-Age=', response.headers['Set-Cookie'])
-        for name, text in [('login', '用户名'), ('register', '注册'), ('index', '文章'),
+        for name, text in [('login', '用户名'), ('index', '文章'),
                            ('moments', '私密动态'), ('ai_sessions', 'AI 会话'), ('create', '新建文章'),
                            ('post', '返回文章列表'), ('add_moment', '你的私密动态'),
                            ('ai_session_detail', '返回会话列表'), ('pi_agent', '思考强度')]:

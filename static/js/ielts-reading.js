@@ -4,6 +4,7 @@ function initializeReading(reading, key, draft) {
     const mode = reading.querySelector('#reading-mode');
     const fields = Array.from(form.querySelectorAll('[name^="q"]'));
     const clock = form.querySelector('#reading-time');
+    const timeUp = form.querySelector('#reading-time-up');
     const submit = form.querySelector('[type="submit"]');
     const error = form.querySelector('#reading-error');
     let timer;
@@ -52,13 +53,18 @@ function initializeReading(reading, key, draft) {
             .map(value => String(value).padStart(2, '0')).join(':');
         if (!seconds) {
             clearInterval(timer);
-            finish();
+            if ((draft.passage ?? '0') !== '0') {
+                if (timeUp) timeUp.hidden = false;
+            } else {
+                finish();
+            }
         }
     }
 
     function begin() {
         reading.querySelector('#reading-intro').hidden = true;
         form.hidden = false;
+        if (timeUp) timeUp.hidden = true;
         draft ??= { testId: form.elements.test_id.value, passage: mode.value,
             deadline: Date.now() + (mode.value === '0' ? 60 : 20) * 60000, answers: [] };
         mode.value = draft.passage ?? '0';
@@ -76,7 +82,8 @@ function initializeReading(reading, key, draft) {
     form.addEventListener('input', save);
     form.addEventListener('submit', event => {
         event.preventDefault();
-        if (Date.now() >= draft.deadline || window.confirm(window.AppI18n.t('Submit your answers and finish the test?'))) {
+        const examExpired = (draft.passage ?? '0') === '0' && Date.now() >= draft.deadline;
+        if (examExpired || window.confirm(window.AppI18n.t('Submit your answers and finish the test?'))) {
             finish();
         }
     });

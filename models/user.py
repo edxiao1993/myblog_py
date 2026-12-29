@@ -1,4 +1,5 @@
 from datetime import datetime
+import hashlib
 import secrets
 from flask_login import UserMixin
 from database import db
@@ -12,6 +13,25 @@ class User(db.Model, UserMixin):
     password_hash = db.Column(db.String(255), nullable=False)
     api_secret = db.Column(db.String(64), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def auth_version(self):
+        """Short digest tied to password_hash so password resets invalidate existing sessions."""
+        return hashlib.sha256((self.password_hash or '').encode()).hexdigest()[:16]
+
+    def get_id(self):
+        return f'{self.id}:{self.auth_version()}'
+
+    @classmethod
+    def load_by_session_id(cls, raw_id):
+        if not raw_id or ':' not in str(raw_id):
+            return None
+        uid_str, _, version = str(raw_id).partition(':')
+        if not uid_str.isdecimal():
+            return None
+        user = db.session.get(cls, int(uid_str))
+        if user is None or not secrets.compare_digest(user.auth_version(), version):
+            return None
+        return user
 
     def set_password(self, password):
         """Hash and set the user's password"""

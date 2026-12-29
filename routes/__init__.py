@@ -10,6 +10,7 @@ from .app_api import bp as app_bp
 from .api_auth import bp as api_auth_bp
 from .ai_api import bp as ai_api_bp
 from .ai_sessions import bp as ai_sessions_bp
+from .user_manager import bp as user_manager_bp
 
 
 def register_blueprints(app):
@@ -26,3 +27,4 @@ def register_blueprints(app):
     app.register_blueprint(api_auth_bp, url_prefix='/api')
     app.register_blueprint(ai_api_bp, url_prefix='/api/ai')
     app.register_blueprint(ai_sessions_bp)
+    app.register_blueprint(user_manager_bp)

@@ -10,7 +10,7 @@
             </optgroup>
             <option value="0">{{ _('Exam · 3 passages · 40 questions · 60 minutes') }}</option>
         </select>
-        <p class="small text-muted">{{ _('Practice one passage with answer explanations or take the full exam. Answers are submitted when time runs out.') }}</p>
+        <p class="small text-muted">{{ _('Practice one passage with answer explanations (time-up reminder only) or take the full exam (auto-submits when time runs out).') }}</p>
         <button type="button" id="reading-start" class="btn btn-primary align-self-start">{{ _('Start reading test') }}</button>
     </div>
     {% else %}
@@ -70,6 +70,7 @@
             {% endfor %}
             {% if score is none %}
             <strong role="timer" id="reading-time" aria-label="{{ _('Time remaining') }}">60:00</strong>
+            <span role="status" id="reading-time-up" class="text-warning-emphasis small fw-semibold" hidden>{{ _('Time is up. You can keep finishing and submit when ready.') }}</span>
             <button type="submit" class="btn btn-sm btn-primary">{{ _('Submit answers') }}</button>
             <span role="alert" id="reading-error" class="text-danger small" hidden>{{ _('Could not submit answers. Please try again.') }}</span>
             {% endif %}
