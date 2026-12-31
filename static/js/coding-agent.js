@@ -522,9 +522,9 @@
   el('model').onchange = run(async () => { setBusy(true); try { await options(el('model').value, el('thinking').value); } finally { setBusy(false); } });
   el('form').onsubmit = run(async event => { event.preventDefault(); if (el('message').value.trim()) await send(el('message').value.trim()); });
   el('message').onkeydown = event => {
-    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing || event.repeat) return;
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    if ((!busy || running) && !appending && el('message').value.trim()) el('form').requestSubmit();
+    if (!event.repeat && (!busy || running) && !appending && el('message').value.trim()) el('form').requestSubmit();
   };
   el('command').onchange = run(async () => {
     const command = el('command').value;

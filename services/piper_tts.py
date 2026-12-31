@@ -11,6 +11,8 @@ import uuid
 
 from flask import current_app
 
+from services import ielts_voices
+
 logger = logging.getLogger(__name__)
 
 MAX_TOTAL_CHARS = 12000
@@ -58,14 +60,17 @@ def piper_paths(config=None):
     cfg = config or current_app.config
     home = Path(cfg.get('PIPER_HOME') or os.environ.get('PIPER_HOME', '/opt/piper')).resolve()
     python_bin = home / 'venv' / 'bin' / 'python'
-    convert_py = home / 'models' / 'convert.py'
+    convert_py = Path(ielts_voices.__file__).resolve()
     return home, python_bin, convert_py
 
 
 def is_available(config=None):
-    _, python_bin, convert_py = piper_paths(config)
+    home, python_bin, convert_py = piper_paths(config)
+    models = home / 'models'
+    required = (convert_py, models / 'config.json', models / ielts_voices.MODEL,
+                models / (ielts_voices.MODEL + '.json'))
     return (python_bin.is_file() and os.access(python_bin, os.X_OK)
-            and convert_py.is_file() and os.access(convert_py, os.R_OK))
+            and all(path.is_file() and os.access(path, os.R_OK) for path in required))
 
 
 def audio_dir(config=None):
@@ -144,7 +149,8 @@ def synthesize(script, *, media_key=None, speed=None, pause=None, timeout=DEFAUL
         pass
 
     tmp_path = target.with_name(f'.tmp-{uuid.uuid4().hex}.mp3')
-    args = [str(python_bin), str(convert_py), '--output', str(tmp_path)]
+    # Isolated mode keeps services/piper_tts.py from shadowing Piper's installed package.
+    args = [str(python_bin), '-I', str(convert_py), '--models', str(home / 'models'), '--output', str(tmp_path)]
     if speed is not None:
         if not 0.5 <= float(speed) <= 2.0:
             raise ValueError('speed must be between 0.5 and 2.0')
