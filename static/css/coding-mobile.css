@@ -52,10 +52,15 @@
   #coding-messages .coding-copy { min-height: 44px; padding: .25rem .5rem; font-size: .75rem; }
   #coding-messages pre, #coding-messages .coding-markdown { min-width: 0; max-width: 100%; }
   #coding-app dialog { max-height: 85vh; max-height: 85dvh; padding: 1rem; }
-  #coding-app .coding-folder-actions, #coding-app .coding-folder-create { flex-wrap: wrap; }
-  #coding-app .coding-folder-create input { flex: 1 1 100%; min-width: 0; }
-  #coding-app .coding-folder-actions .btn, #coding-app .coding-folder-create .btn { flex: 1 1 auto; }
+  #coding-app #coding-directory-dialog { padding: 0; }
+  #coding-app .coding-dir-header, #coding-app .coding-dir-body, #coding-app .coding-dir-footer { padding-inline: 1rem; }
+  #coding-app .coding-path-bar, #coding-app .coding-folder-create { flex-wrap: wrap; }
+  #coding-app .coding-path-bar input, #coding-app .coding-folder-create input { flex: 1 1 100%; min-width: 0; }
+  #coding-app .coding-path-bar .btn, #coding-app .coding-folder-create .btn { flex: 1 1 auto; }
+  #coding-app .coding-folder-item { min-height: 44px; padding: .625rem .75rem; font-size: .95rem; }
+  #coding-app .coding-dir-footer { flex-direction: column; align-items: stretch; gap: .5rem; }
+  #coding-app .coding-dir-footer-actions { width: 100%; }
+  #coding-app .coding-dir-footer-actions .btn { flex: 1 1 0; }
   #coding-directory-close { min-width: 44px; min-height: 44px; padding: .75rem; }
-  #coding-folders .btn { text-align: left; white-space: normal; overflow-wrap: anywhere; }
   #coding-status, #coding-directory-status { overflow-wrap: anywhere; }
 }

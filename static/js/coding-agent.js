@@ -356,13 +356,27 @@
     data.commands.forEach(c => el('command').add(new Option('/' + c.name + (c.description ? ' — ' + c.description : ''), c.name)));
     ready = true;
   }
+  const folderIconSvg = '<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.826a2 2 0 0 1-1.991-1.819l-.637-7a1.99 1.99 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3z"/></svg>';
   async function loadDirectory(path, name) {
     const data = await (await api('/projects' + (name === undefined ? '?path=' + encodeURIComponent(path) : ''), name === undefined ? undefined : {path, name})).json();
     directory = data.path; el('path').value = directory; el('directory-status').textContent = '';
+    if (name !== undefined) el('folder-name').value = '';
     el('parent').disabled = !data.parent;
     el('parent').onclick = run(() => loadDirectory(data.parent || directory)); el('folders').replaceChildren();
+    if (!data.folders.length) {
+      const empty = document.createElement('div'); empty.className = 'coding-folder-empty'; empty.textContent = t('No subfolders here');
+      el('folders').append(empty);
+      return;
+    }
     for (const folder of data.folders) {
-      const button = document.createElement('button'); button.className = 'btn btn-link d-block text-break'; button.textContent = folder.name; button.onclick = run(() => loadDirectory(folder.path)); el('folders').append(button);
+      const item = document.createElement('div'); item.setAttribute('role', 'listitem');
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'coding-folder-item'; button.title = folder.path;
+      const icon = document.createElement('span'); icon.className = 'coding-folder-icon'; icon.setAttribute('aria-hidden', 'true'); icon.innerHTML = folderIconSvg;
+      const label = document.createElement('span'); label.className = 'coding-folder-name'; label.textContent = folder.name;
+      button.append(icon, label);
+      button.onclick = run(() => loadDirectory(folder.path));
+      item.append(button);
+      el('folders').append(item);
     }
   }
   async function selectProject() {
@@ -434,10 +448,13 @@
   }
   el('directory').onclick = run(async () => { el('directory-dialog').showModal(); await loadDirectory(project); });
   el('directory-close').onclick = () => el('directory-dialog').close();
+  el('directory-cancel').onclick = () => el('directory-dialog').close();
+  el('directory-dialog').onclick = event => { if (event.target === el('directory-dialog')) el('directory-dialog').close(); };
   el('select').onclick = run(async () => { await browse(el('path').value); el('directory-dialog').close(); setSidebar(false); });
-  el('path').onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); el('select').onclick(); } };
+  el('path').onkeydown = event => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); el('select').onclick(); } };
   el('browse').onclick = run(() => loadDirectory(el('path').value));
   el('create').onclick = run(() => loadDirectory(directory, el('folder-name').value));
+  el('folder-name').onkeydown = event => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); el('create').onclick(); } };
   const nearBottom = () => el('messages').scrollHeight - el('messages').clientHeight - el('messages').scrollTop <= 24;
   function updateJump() {
     updateSessionTip();

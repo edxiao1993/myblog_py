@@ -148,7 +148,8 @@ class LanguageTests(unittest.TestCase):
             self.assertNotIn('id="coding-arguments"', body)
             self.assertNotIn('id="coding-execute"', body)
             self.assertIn('选择项目文件夹' if language == 'zh-CN' else 'Choose project folder', body)
-            self.assertIn('浏览文件夹' if language == 'zh-CN' else 'Browse folders', body)
+            self.assertIn('子文件夹' if language == 'zh-CN' else 'Subfolders', body)
+            self.assertIn('id="coding-directory-cancel"', body)
 
 
     def test_coding_mobile_css_keeps_settings_and_touch_actions_available(self):

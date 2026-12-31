@@ -776,3 +776,53 @@ test('coding agent renders formatted date-time on user messages', () => {
   const assistantCard = messages.children[1];
   assert.equal(assistantCard.children.find(c => c.tagName === 'time'), undefined);
 });
+
+test('folder chooser renders folder rows, empty state, clears input on create, and closes via cancel or backdrop', async () => {
+  const {get} = setup(async (url, request) => {
+    if (url.includes('/projects') && request.method === 'POST') {
+      const body = JSON.parse(request.body);
+      return {ok: true, json: async () => ({path: body.path + '/' + body.name, parent: body.path, folders: []})};
+    }
+    if (url.includes('empty')) {
+      return {ok: true, json: async () => ({path: '/work/empty', parent: '/work', folders: []})};
+    }
+    return {ok: true, json: async () => ({path: '/work', parent: '/', folders: [{name: 'app', path: '/work/app'}, {name: 'empty', path: '/work/empty'}]})};
+  });
+  await get('coding-directory').onclick();
+  assert.equal(get('coding-directory-dialog').open, true);
+  assert.equal(get('coding-folders').children.length, 2);
+  assert.equal(get('coding-folders').children[0].role, 'listitem');
+  const firstBtn = get('coding-folders').children[0].children[0];
+  assert.equal(firstBtn.tagName, 'button');
+  assert.equal(firstBtn.role, undefined);
+  assert.equal(firstBtn.className, 'coding-folder-item');
+  assert.equal(firstBtn.children[1].textContent, 'app');
+
+  await get('coding-folders').children[1].children[0].onclick();
+  assert.equal(get('coding-folders').children.length, 1);
+  assert.equal(get('coding-folders').children[0].className, 'coding-folder-empty');
+  assert.equal(get('coding-folders').children[0].textContent, 'No subfolders here');
+
+  get('coding-folder-name').value = '新目录';
+  let prevented = 0;
+  get('coding-folder-name').onkeydown({key: 'Enter', isComposing: true, preventDefault: () => { prevented++; }});
+  get('coding-folder-name').onkeydown({key: 'Enter', keyCode: 229, preventDefault: () => { prevented++; }});
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(prevented, 0);
+  assert.equal(get('coding-folder-name').value, '新目录');
+
+  get('coding-folder-name').onkeydown({key: 'Enter', preventDefault: () => { prevented++; }});
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(prevented, 1);
+  assert.equal(get('coding-folder-name').value, '');
+
+  get('coding-directory-cancel').onclick();
+  assert.equal(get('coding-directory-dialog').open, false);
+
+  await get('coding-directory').onclick();
+  assert.equal(get('coding-directory-dialog').open, true);
+  get('coding-directory-dialog').onclick({target: get('coding-path')});
+  assert.equal(get('coding-directory-dialog').open, true);
+  get('coding-directory-dialog').onclick({target: get('coding-directory-dialog')});
+  assert.equal(get('coding-directory-dialog').open, false);
+});

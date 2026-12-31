@@ -598,6 +598,8 @@
   "Choose": "选择",
   "choose": "选择",
   "Browse folders": "浏览文件夹",
+  "Subfolders": "子文件夹",
+  "No subfolders here": "当前目录没有子文件夹",
   "Use this folder": "使用此文件夹",
   "Choose command": "选择命令",
   "Rename": "重命名",
