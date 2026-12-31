@@ -32,6 +32,7 @@ class Element {
   click() { this.onclick?.({preventDefault() {}}); }
   add(opt) { this.options.push(opt); }
   focus() {}
+  select() {}
   showModal() { this.open = true; }
   close(value) { this.returnValue = value; this.open = false; this.onclose?.(); }
   append(...children) {
@@ -371,6 +372,50 @@ test('mobile viewport keeps the page frame aligned above the keyboard and restor
   assert.equal(document.body.style.top,undefined);
 });
 
+test('Enter sends once; Shift+Enter, IME and held Enter do not send', () => {
+  const {get,ui} = setup();
+  let submits = 0, prevented = 0;
+  get('pi-form').requestSubmit = () => submits++;
+  const press = extra => get('pi-input').dispatch('keydown', {key:'Enter',preventDefault(){prevented++;},...extra});
+  press({shiftKey:true}); press({isComposing:true}); press({keyCode:229});
+  assert.equal(prevented,0);
+  press({}); press({repeat:true});
+  assert.equal(submits,1);
+  ui.setBusy(true); press({}); assert.equal(submits,1);
+  ui.setBusy(true,true); press({}); assert.equal(submits,2);
+});
+
+test('Pi groups by local activity date, filters, and renames without opening the conversation', async () => {
+  const now = new Date(), yesterday = new Date(now);
+  yesterday.setDate(now.getDate()-1);
+  const items = [{id:'a',title:'First',created:1,updated:now.getTime()/1000},
+    {id:'b',title:'Second',created:now.getTime()/1000}, {id:'c',title:'Third',created:yesterday.getTime()/1000},
+    {id:'d',title:'Older',created:1}];
+  const writes = [];
+  const {get, ui} = setup(async (url,req) => {
+    if (req.method === 'POST') { writes.push(url); return {ok:true,json:async () => ({title:JSON.parse(req.body).name})}; }
+    return {ok:true,json:async () => items};
+  });
+  ui.setCurrent('a'); await ui.refreshHistory();
+  const history = get('pi-history');
+  assert.equal(history.children[0].textContent,'Today');
+  assert.equal(history.children[3].textContent,'Yesterday');
+  assert.equal(history.querySelectorAll('h3').length,3);
+  const row = history.children[1];
+  row.children[0].ondblclick();
+  row.children[0].onkeydown({key:'Escape',preventDefault(){}});
+  assert.equal(writes.length,0);
+  row.children[2].onclick();
+  row.children[0].value = ' <b>New title</b> ';
+  await row.children[0].onkeydown({key:'Enter',preventDefault(){}});
+  assert.deepEqual(writes,['/api/pi/sessions/a/name']);
+  assert.equal(get('pi-title').textContent,'<b>New title</b>');
+  assert.equal(history.children[1].children[0].children[0].textContent,'<b>New title</b>');
+  get('pi-search').value = 'Third'; get('pi-search').oninput();
+  assert.equal(history.children.length,2);
+  assert.equal(history.children[0].textContent,'Yesterday');
+});
+
 test('history deletion confirms safely, supports cancellation, and resets the current conversation', async () => {
   const posted = [];
   const item = {id:'a'.repeat(32),title:'<img onerror=alert(1)>',created:1};
@@ -379,8 +424,8 @@ test('history deletion confirms safely, supports cancellation, and resets the cu
     return {ok:true,json:async () => options.method === 'POST' ? {ok:true} : [item]};
   });
   await ui.refreshHistory();
-  const row = get('pi-history').children[0];
-  assert.equal(row.children.length,2);
+  const row = get('pi-history').children[1];
+  assert.equal(row.children.length,3);
   assert.equal(row.children[0].children[0].textContent,item.title);
   assert.equal(row.children[1]['aria-label'],'Delete conversation: '+item.title);
   let deletion = row.children[1].onclick();
@@ -405,13 +450,13 @@ test('failed or busy history deletion keeps the conversation available', async (
     json:async () => options.method === 'POST' ? {error:'This conversation is already running.'} : [item]}));
   await ui.refreshHistory(); ui.setCurrent(item.id);
   ui.setBusy(true);
-  await get('pi-history').children[0].children[1].onclick();
+  await get('pi-history').children[1].children[1].onclick();
   assert.notEqual(get('pi-delete-dialog').open,true);
   ui.setBusy(false);
-  const deletion = get('pi-history').children[0].children[1].onclick();
+  const deletion = get('pi-history').children[1].children[1].onclick();
   get('pi-delete-confirm').onclick(); await deletion;
   assert.equal(ui.current(),item.id);
-  assert.equal(get('pi-history').children[0].children[0].children[0].textContent,item.title);
+  assert.equal(get('pi-history').children[1].children[0].children[0].textContent,item.title);
   assert.equal(get('pi-status').textContent,'This conversation is already running.');
 });
 

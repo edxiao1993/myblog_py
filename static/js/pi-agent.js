@@ -188,6 +188,43 @@
     finally { setBusy(false); }
   }
 
+  function editSessionName(row, item) {
+    if (busy || row.dataset.editing) return;
+    row.dataset.editing = 'true';
+    const original = Array.from(row.children);
+    const input = document.createElement('input');
+    input.className = 'form-control'; input.value = item.title; input.maxLength = 200;
+    input.setAttribute('aria-label', t('Session name'));
+    const save = document.createElement('button'), cancel = document.createElement('button');
+    save.type = cancel.type = 'button';
+    save.className = 'btn btn-sm btn-primary'; save.textContent = t('Save');
+    cancel.className = 'btn btn-sm btn-outline-secondary'; cancel.textContent = t('Cancel');
+    const restore = () => {
+      delete row.dataset.editing; row.replaceChildren(...original); original[0].focus();
+    };
+    cancel.onclick = restore;
+    save.onclick = async () => {
+      if (busy || !row.dataset.editing) return;
+      const name = input.value.trim();
+      if (name === item.title) { restore(); return; }
+      if (!name) { status('Enter a session name of 1–200 characters.'); input.focus(); return; }
+      setBusy(true); input.disabled = true;
+      try {
+        const result = await (await api(`/sessions/${item.id}/name`, {name})).json();
+        item.title = result.title;
+        if (sid === item.id) el('title').textContent = item.title;
+        renderHistory();
+      } catch (error) { status(error.message); input.disabled = false; input.focus(); }
+      finally { setBusy(false); }
+    };
+    input.onkeydown = event => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape') { event.preventDefault(); restore(); }
+      if (event.key === 'Enter') { event.preventDefault(); return save.onclick(); }
+    };
+    row.replaceChildren(input, save, cancel); input.focus(); input.select();
+  }
+
   function renderHistory() {
     const filter = el('search').value.toLowerCase();
     el('history').replaceChildren();
@@ -199,7 +236,22 @@
       el('history').append(emptyDiv);
       return;
     }
+    const today = new Date(), yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const dayFormat = new Intl.DateTimeFormat(locale, {year:'numeric', month:'short', day:'numeric'});
+    const timeFormat = new Intl.DateTimeFormat(locale, {hour:'2-digit', minute:'2-digit'});
+    let previousDay;
     visible.forEach(item => {
+      const activity = new Date((item.updated || item.created) * 1000);
+      const day = activity.toDateString();
+      if (day !== previousDay) {
+        const heading = document.createElement('h3');
+        heading.className = 'small fw-semibold text-muted mt-2 mb-1 px-1';
+        heading.textContent = day === today.toDateString() ? t('Today')
+          : day === yesterday.toDateString() ? t('Yesterday') : dayFormat.format(activity);
+        el('history').append(heading);
+        previousDay = day;
+      }
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn pi-history-btn text-start flex-grow-1 p-2 d-flex flex-column border';
@@ -214,24 +266,34 @@
       const date = document.createElement('small');
       date.className = 'text-muted';
       date.style.fontSize = '0.75rem';
-      const ts = (item.updated || item.created) * 1000;
-      date.textContent = new Date(ts).toLocaleString(locale, {
-        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-      });
+      date.textContent = timeFormat.format(activity);
 
       button.append(title, date);
-      button.onclick = () => {
-        openConversation(item.id);
-        closeMobileDrawer();
+      const row = document.createElement('div'); row.className = 'pi-history-row position-relative d-flex mb-1';
+      let clickTimer;
+      const rename = () => { clearTimeout(clickTimer); editSessionName(row, item); };
+      const open = () => { if (!busy && !row.dataset.editing) { openConversation(item.id); closeMobileDrawer(); } };
+      button.title = t('Double-click to rename. Enter to save, Escape to cancel.');
+      button.setAttribute('aria-keyshortcuts', 'F2');
+      button.onclick = event => {
+        clearTimeout(clickTimer);
+        if (!event.detail || event.pointerType === 'touch') return open();
+        if (event.detail === 1) clickTimer = setTimeout(() => { if (button.isConnected) open(); }, 350);
       };
+      button.ondblclick = rename;
+      button.onkeydown = event => { if (event.key === 'F2') { event.preventDefault(); rename(); } };
+      const edit = document.createElement('button'); edit.type = 'button';
+      edit.className = 'btn btn-sm btn-outline-secondary pi-history-rename';
+      edit.disabled = busy; edit.title = t('Rename conversation'); edit.textContent = '✎';
+      edit.setAttribute('aria-label', t('Rename conversation: {title}', {title: item.title}));
+      edit.onclick = rename;
       const remove = document.createElement('button'); remove.type = 'button';
       remove.className = 'btn btn-sm btn-outline-danger pi-history-delete';
       remove.disabled = busy; remove.title = t('Delete');
       remove.setAttribute('aria-label', t('Delete conversation: {title}', {title: item.title}));
       const icon = document.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.textContent = '×'; remove.append(icon);
-      remove.onclick = () => deleteConversation(item);
-      const row = document.createElement('div'); row.className = 'pi-history-row position-relative d-flex mb-1';
-      row.append(button, remove); el('history').append(row);
+      remove.onclick = () => { clearTimeout(clickTimer); return deleteConversation(item); };
+      row.append(button, remove, edit); el('history').append(row);
     });
   }
 
@@ -1023,10 +1085,9 @@
 
   el('input').addEventListener('input', autoExpandInput);
   el('input').addEventListener('keydown', e => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
-      e.preventDefault();
-      el('form').dispatchEvent(new Event('submit', {cancelable: true}));
-    }
+    if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (!e.repeat && !el('send').disabled) el('form').requestSubmit();
   });
 
   el('form').onsubmit = async e => {

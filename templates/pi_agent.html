@@ -7,7 +7,16 @@
 <style>
 #pi-delete-dialog{width:min(380px,calc(100vw - 2rem));max-height:85vh;overflow:auto;padding:1.25rem;border:1px solid var(--app-border);border-radius:.75rem;background:var(--app-card-bg);color:var(--app-text)}#pi-delete-dialog::backdrop{background:rgba(0,0,0,.45)}#pi-delete-description{overflow-wrap:anywhere}
 .pi-history-row{position:relative}
-.pi-history-btn{padding-right:2rem!important}
+.pi-history-btn{padding-right:3.75rem!important}
+.pi-history-rename{position:absolute;right:32px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-height:24px!important;padding:0;font-size:1rem}
+.pi-history-row[data-editing]{flex-wrap:wrap;gap:.375rem}
+.pi-history-row[data-editing] .btn{flex:1;padding:.375rem}
+@media(max-width:767px){
+  .pi-page #pi-history .pi-history-btn{padding-right:96px!important}
+  .pi-history-rename{right:50px;width:44px;height:44px;min-height:44px!important}
+  .pi-history-row[data-editing] input{font-size:16px}
+  .pi-history-row[data-editing] .btn{min-height:44px}
+}
 .pi-history-delete{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-height:24px!important;padding:0;font-size:1rem;line-height:1;display:inline-flex;align-items:center;justify-content:center;opacity:.6}
 .pi-history-row:hover .pi-history-delete,.pi-history-delete:focus-visible{opacity:1}
 
@@ -514,7 +523,7 @@
                 <div id="pi-attachments" class="d-flex flex-wrap gap-1 mb-2 px-1" aria-label="{{ _('Attachments for next message') }}"></div>
 
                 <div class="position-relative">
-                    <textarea id="pi-input" class="form-control border-0 p-2" rows="2" maxlength="32000" placeholder="{{ _('Message Pi…') }}"></textarea>
+                    <textarea id="pi-input" aria-keyshortcuts="Enter" class="form-control border-0 p-2" rows="2" maxlength="32000" placeholder="{{ _('Message Pi…') }}"></textarea>
                 </div>
 
                 <div class="pi-composer-actions d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top px-1">
@@ -538,11 +547,11 @@
                     </div>
 
                     <div class="d-flex align-items-center gap-2">
-                        <span class="small text-muted d-none d-lg-inline">{{ _('⌘+Enter / Ctrl+Enter to send') }}</span>
+                        <span class="small text-muted d-none d-lg-inline">{{ _('Enter to send · Shift+Enter for a new line') }}</span>
                         <button id="pi-stop" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" type="button" disabled>
                             <span>⏹</span> <span>{{ _('Stop') }}</span>
                         </button>
-                        <button id="pi-send" aria-label="{{ _('Send') }}" class="btn btn-sm btn-primary px-3 d-inline-flex align-items-center gap-1" type="submit" title="{{ _('Send (⌘+Enter / Ctrl+Enter)') }}">
+                        <button id="pi-send" aria-label="{{ _('Send') }}" class="btn btn-sm btn-primary px-3 d-inline-flex align-items-center gap-1" type="submit" title="{{ _('Send (Enter)') }}">
                             <span class="pi-button-label">{{ _('Send') }}</span>
                             <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M15.854.146a.5.5 0 0 1 .11.54l-5.8 14a.5.5 0 0 1-.928-.008L6.46 8.54.146 5.772a.5.5 0 0 1 .008-.928l14-5.8a.5.5 0 0 1 .54.111zM6.637 9.07l2.806 6.08 4.544-10.965-7.35 4.885zm4.886-7.35L2.84 6.275l6.08 2.806 2.603-4.36z"/></svg>
                         </button>
@@ -576,5 +585,5 @@
 <script id="pi-presets" type="application/json">{{ presets|tojson }}</script>
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/purify.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/pi-agent.js', v='20261127-history-speed') }}" defer></script>
+<script src="{{ url_for('static', filename='js/pi-agent.js', v='20261128-history-rename') }}" defer></script>
 {% endblock %}

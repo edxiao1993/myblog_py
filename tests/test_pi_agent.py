@@ -718,7 +718,7 @@ for line in sys.stdin:
         self.assertIn('id="pi-sidebar-show-desktop"', html)
         self.assertIn('pi-desktop-sidebar-hidden', html)
         self.assertIn('hide-tools', html)
-        self.assertIn('⌘+Enter / Ctrl+Enter to send', html)
+        self.assertIn('Enter to send · Shift+Enter for a new line', html)
         from html.parser import HTMLParser
         class Elements(HTMLParser):
             def __init__(self):
@@ -815,18 +815,26 @@ for line in sys.stdin:
             agent.acquire(path)
         self.assertEqual(self.client.post(url, json={}, headers=self.headers).status_code, 404)
 
+    def test_pi_rename_validates_access_lock_and_persists_title(self):
+        sid = self.create()
+        agent = PiService(self.app.config)
+        self._check_rename('/api/pi', agent, sid)
+
     def test_coding_rename_validates_access_lock_and_persists_title(self):
         from services.coding_service import CodingService
         root = Path(self.temp.name).resolve()
         self.app.config['CODING_PROJECT_ROOT'] = str(root)
         response = self.client.post('/coding/api/pi/sessions', json={'project': str(root)}, headers=self.headers)
         sid = response.json['id']
-        url = f'/coding/api/pi/sessions/{sid}/name'
+        self._check_rename('/coding/api/pi', CodingService(self.app.config), sid)
+
+    def _check_rename(self, prefix, agent, sid):
+        url = f'{prefix}/sessions/{sid}/name'
         self.assertEqual(self.client.post(url, json={'name': 'New name'}).status_code, 403)
         for name in ('', ' ', 'x' * 201, None):
             self.assertEqual(self.client.post(url, json={'name': name}, headers=self.headers).status_code, 400)
-        agent = CodingService(self.app.config)
         path = agent.folder(User(1), sid)
+        root = agent.working_directory(path)
         lock = agent.acquire(path)
         try:
             self.assertEqual(self.client.post(url, json={'name': 'New name'}, headers=self.headers).status_code, 409)
@@ -838,7 +846,7 @@ for line in sys.stdin:
         command = json.loads((root / 'rename-rpc.json').read_text())
         self.assertEqual(command['type'], 'set_session_name')
         self.assertEqual(command['name'], 'Project name')
-        self.assertEqual(self.client.get('/coding/api/pi/sessions').json[0]['title'], 'Project name')
+        self.assertEqual(self.client.get(prefix + '/sessions').json[0]['title'], 'Project name')
         self.login(2)
         self.assertEqual(self.client.post(url, json={'name': 'Other'}, headers=self.headers).status_code, 404)
 

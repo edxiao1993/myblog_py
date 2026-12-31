@@ -389,6 +389,17 @@ class PiService:
             self.save(folder, {'role': 'user', 'content': message, 'timestamp': int(time.time() * 1000)})
         agent_event('prompt.queued', session_id=folder.name)
 
+    def rename(self, folder, name):
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 200:
+            raise ValueError('Enter a session name of 1–200 characters.')
+        name = name.strip()
+        self.options(folder.parent.name, project=self.working_directory(folder),
+                     session_path=folder / 'session.jsonl', session_name=name)
+        metadata = self.metadata(folder)
+        metadata['title'] = name
+        self.write_metadata(folder, metadata)
+        return metadata
+
     def working_directory(self, folder):
         return self.workspace(folder.parent.name)
 

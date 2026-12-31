@@ -412,8 +412,6 @@ def delete_session(sid):
 @bp.post('/api/pi/sessions/<sid>/name')
 @authorized
 def rename_session(sid):
-    if request.blueprint != 'coding_agent':
-        abort(404)
     agent = service()
     path = folder(sid)
     data = request.get_json(silent=True)

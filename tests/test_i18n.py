@@ -225,6 +225,11 @@ class LanguageTests(unittest.TestCase):
             self.client.set_cookie('language', language)
             body = self.client.get('/preview/pi_agent').get_data(as_text=True)
             self.assertIn(greeting, body)
+            self.assertIn('Enter to send · Shift+Enter for a new line' if language == 'en' else '按 Enter 发送 · 按 Shift+Enter 换行', body)
+            self.assertIn('title="Send (Enter)"' if language == 'en' else 'title="发送（Enter）"', body)
+            catalog = json.loads(body.split('<script id="i18n-data" type="application/json">')[1].split('</script>')[0])['messages']
+            for key, chinese in [('Today', '今天'), ('Yesterday', '昨天')]:
+                self.assertEqual(catalog.get(key, key), key if language == 'en' else chinese)
             self.assertIn(placeholder, body)
             self.assertIn(settings, body)
             self.assertIn('Jump to latest' if language == 'en' else '跳到最新消息', body)
