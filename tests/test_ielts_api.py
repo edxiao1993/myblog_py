@@ -28,7 +28,8 @@ class IeltsAllPartsApiTests(unittest.TestCase):
         py_bin = self.piper_home / 'venv' / 'bin' / 'python'
         py_bin.write_text('#!/bin/sh\n', encoding='utf-8')
         os.chmod(py_bin, 0o755)
-        (self.piper_home / 'models' / 'convert.py').write_text('# stub\n', encoding='utf-8')
+        for name in ('config.json', 'en_GB-vctk-medium.onnx', 'en_GB-vctk-medium.onnx.json'):
+            (self.piper_home / 'models' / name).touch()
 
         app = Flask(__name__)
         app.config.update(

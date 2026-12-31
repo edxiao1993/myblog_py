@@ -158,25 +158,31 @@ test('selected path loads its history even when Pi options fail', async () => {
   assert.equal(selected,true); assert.equal(prevented,true);
 });
 
-test('message shortcuts submit for Cmd or Ctrl and preserve plain Enter and IME input', () => {
+test('Enter sends once, Shift+Enter keeps the newline and IME input is untouched', () => {
   const {get} = setup();
   let submissions = 0, prevented = 0;
   get('coding-form').requestSubmit = () => { submissions++; };
   get('coding-message').value = 'Hello';
   const press = extra => get('coding-message').onkeydown({key:'Enter',preventDefault:() => {prevented++;},...extra});
+  press({});
+  assert.equal(submissions,1);
+  assert.equal(prevented,1);
+  press({shiftKey:true});
+  press({altKey:true});
+  press({isComposing:true});
+  press({keyCode:229});
+  press({key:'a'});
+  assert.equal(submissions,1);
+  assert.equal(prevented,1);
+  press({repeat:true});
+  assert.equal(prevented,2);
+  assert.equal(submissions,1);
   press({metaKey:true});
   press({ctrlKey:true});
-  assert.equal(submissions,2);
-  assert.equal(prevented,2);
-  press({});
-  press({ctrlKey:true,isComposing:true});
-  press({metaKey:true,repeat:true});
-  press({ctrlKey:true,key:'a'});
-  assert.equal(submissions,2);
-  assert.equal(prevented,2);
+  assert.equal(submissions,3);
   get('coding-message').value = '   ';
-  press({ctrlKey:true});
-  assert.equal(submissions,2);
+  press({});
+  assert.equal(submissions,3);
 });
 
 test('user labels are removed and messages render sanitized Markdown including streaming updates', () => {
@@ -271,7 +277,7 @@ test('running tasks accept one append request, retain newer drafts, and render f
   assert.equal(get('coding-message').value,'new draft');
   let shortcuts = 0;
   get('coding-form').requestSubmit = () => {shortcuts++;};
-  get('coding-message').onkeydown({key:'Enter',ctrlKey:true,preventDefault(){}});
+  get('coding-message').onkeydown({key:'Enter',preventDefault(){}});
   assert.equal(shortcuts,1);
   get('coding-message').value = 'retry';
   await assert.rejects(ui.send('retry'), /Pi is no longer running/);

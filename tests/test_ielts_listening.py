@@ -13,7 +13,7 @@ from database import db
 from models.english_learning import IeltsListeningTest
 from models.user import User
 from routes import register_blueprints
-from services import english_learning as learning, ielts_listening, piper_tts
+from services import english_learning as learning, ielts_listening, ielts_voices, piper_tts
 from utils.i18n import init_i18n
 
 
@@ -26,10 +26,11 @@ class IeltsListeningTests(unittest.TestCase):
         (self.piper_home / 'venv' / 'bin').mkdir(parents=True)
         (self.piper_home / 'models').mkdir(parents=True)
         self.python_bin = self.piper_home / 'venv' / 'bin' / 'python'
-        self.convert_py = self.piper_home / 'models' / 'convert.py'
+        self.convert_py = Path(ielts_voices.__file__).resolve()
         self.python_bin.write_text('#!/bin/sh\n', encoding='utf-8')
         os.chmod(self.python_bin, 0o755)
-        self.convert_py.write_text('# converter\n', encoding='utf-8')
+        for name in ('config.json', ielts_voices.MODEL, ielts_voices.MODEL + '.json'):
+            (self.piper_home / 'models' / name).touch()
 
         app = Flask(__name__, template_folder=str(Path('templates').resolve()))
         app.config.update(
@@ -65,6 +66,18 @@ class IeltsListeningTests(unittest.TestCase):
     def post(self, action, **data):
         return self.client.post('/learn/english/' + action, data={'csrf_token': self.csrf, **data})
 
+    def test_curated_speakers_resolve_by_name_and_never_cross_roles(self):
+        roles = {role: {name for names in groups.values() for name in names}
+                 for role, groups in ielts_voices.VOICES.items()}
+        self.assertTrue(roles['F'].isdisjoint(roles['M']))
+        self.assertEqual([len(roles[r]) for r in ('F', 'M')], [6, 6])
+        mapping = {'p225': 51, 'p226': 0, 'unknown': 1}
+        self.assertEqual(ielts_voices.select_speakers(mapping), {'F': 51, 'M': 0})
+        with self.assertRaises(ValueError):
+            ielts_voices.select_speakers({'p225': 51, 'unknown': 1})
+        (self.piper_home / 'models' / ielts_voices.MODEL).unlink()
+        self.assertFalse(piper_tts.is_available())
+
     def test_piper_format_dialogue_and_limits(self):
         formatted = piper_tts.format_dialogue([
             {'speaker': 'F', 'text': 'Hello there.'},
@@ -87,7 +100,7 @@ class IeltsListeningTests(unittest.TestCase):
             out_path = Path(args[args.index('--output') + 1])
             out_path.write_bytes(b'ID3-fake-mp3-bytes')
             self.assertEqual(args[0], str(self.python_bin))
-            self.assertEqual(args[1], str(self.convert_py))
+            self.assertEqual(args[1:5], ['-I', str(self.convert_py), '--models', str(self.piper_home / 'models')])
             self.assertEqual(input.decode('utf-8'), 'F: Welcome.\nM: Thanks.')
             return subprocess.CompletedProcess(
                 args, 0,

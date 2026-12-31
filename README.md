@@ -486,6 +486,13 @@ drafts use their original questions and answer keys. The browser keeps the timer
 and draft answers in the current tab across reloads. Submission shows a raw score
 and answer review without saving reading results to the account.
 
+Listening (Part 4) uses the Piper environment under `PIPER_HOME` and requires
+`models/config.json`, `models/en_GB-vctk-medium.onnx` and its `.onnx.json` file.
+For each new recording, `services/ielts_voices.py` chooses an accent and then a
+matching VCTK speaker for each role, keeping both voices fixed throughout the
+dialogue. The shortlist uses the [VCTK corpus](https://doi.org/10.7488/ds/2645)
+speaker labels rather than numeric indices. Cached recordings are unchanged.
+
 The vocabulary card uses the Everyday English placement level to generate a word,
 definition, example and fill-in-the-blank exercise. Learners can skip familiar
 words. Previously shown words are saved so they can be excluded from later

@@ -51,7 +51,7 @@ html[data-theme="dark"] .coding-history-btn[aria-current="true"]{background:#1e3
 <button id="coding-jump-latest" type="button" class="btn" aria-label="{{ _('Jump to latest') }}" title="{{ _('Jump to latest') }}" aria-controls="coding-messages" hidden><span aria-hidden="true">↓</span></button>
 </div>
 <p id="coding-status" role="status"></p>
-<form id="coding-form"><label for="coding-message" class="d-flex align-items-center gap-2"><span id="coding-activity-spinner" class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span><span id="coding-activity" role="status" aria-live="polite"></span></label><textarea id="coding-message" aria-label="{{ _('Message') }}" aria-keyshortcuts="Meta+Enter Control+Enter" class="form-control mb-2" rows="3" required></textarea><button id="coding-send" class="btn btn-primary">{{ _('Send') }}</button> <button id="coding-stop" type="button" class="btn btn-outline-danger" disabled>{{ _('Stop') }}</button></form>
+<form id="coding-form"><label for="coding-message" class="d-flex align-items-center gap-2"><span id="coding-activity-spinner" class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span><span id="coding-activity" role="status" aria-live="polite"></span></label><textarea id="coding-message" aria-label="{{ _('Message') }}" aria-keyshortcuts="Enter Meta+Enter Control+Enter" aria-describedby="coding-shortcuts" class="form-control mb-2" rows="3" required></textarea><button id="coding-send" class="btn btn-primary" title="{{ _('Send (Enter)') }}">{{ _('Send') }}</button> <button id="coding-stop" type="button" class="btn btn-outline-danger" disabled>{{ _('Stop') }}</button> <span id="coding-shortcuts" class="small text-muted d-none d-lg-inline">{{ _('Enter to send · Shift+Enter for a new line') }}</span></form>
 </main></div>
 <dialog id="coding-delete-dialog" aria-labelledby="coding-delete-title" aria-describedby="coding-delete-description">
 <h2 id="coding-delete-title" class="h6">{{ _('Delete conversation?') }}</h2>
@@ -69,5 +69,5 @@ html[data-theme="dark"] .coding-history-btn[aria-current="true"]{background:#1e3
 </dialog></div>
 <script src="{{ url_for('static', filename='js/marked.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/purify.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/coding-agent.js', v='20261127-history-speed') }}" defer></script>
+<script src="{{ url_for('static', filename='js/coding-agent.js', v='enter-to-send') }}" defer></script>
 {% endblock %}
